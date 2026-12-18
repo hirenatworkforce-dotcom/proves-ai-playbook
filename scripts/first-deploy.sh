@@ -39,6 +39,8 @@ echo "Creating the GitHub deploy role for $REPO (main branch only)..."
 EXISTING="$(aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?ends_with(Arn,'token.actions.githubusercontent.com')].Arn" --output text)"
 EXTRA=()
 [[ -n "$EXISTING" && "$EXISTING" != "None" ]] && EXTRA=(-c "githubOidcProviderArn=$EXISTING")
+IDS="$(curl -fsS "https://api.github.com/repos/$REPO" 2>/dev/null | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const r=JSON.parse(d);console.log(r.owner.id+"/"+r.id)}catch(e){}})' || true)"
+[[ "$IDS" =~ ^[0-9]+/[0-9]+$ ]] && EXTRA+=(-c "githubIds=$IDS")
 npx cdk deploy ProvesGithubDeploy -c "githubRepo=$REPO" ${EXTRA[@]+"${EXTRA[@]}"} \
   --require-approval never --outputs-file github-out.json >/dev/null
 

@@ -7,8 +7,14 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 export class GithubDeployStack extends Stack {
   constructor(scope, id, props) {
     super(scope, id, props);
-    const { repo, branch = 'main', existingProviderArn } = props;
+    const { repo, branch = 'main', existingProviderArn, ids } = props;
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('githubRepo must look like owner/name');
+    const [owner, name] = repo.split('/');
+    // GitHub's subject claim now carries immutable IDs: repo:<owner>@<ownerId>/<repo>@<repoId>:ref:...
+    // With ids ("<ownerId>/<repoId>") we trust that exact identity; the older form stays for compatibility.
+    if (ids && !/^\d+\/\d+$/.test(ids)) throw new Error('githubIds must look like <ownerId>/<repoId>');
+    const [oid, rid] = ids ? ids.split('/') : ['*', '*'];
+    const subs = [`repo:${repo}:ref:refs/heads/${branch}`, `repo:${owner}@${oid}/${name}@${rid}:ref:refs/heads/${branch}`];
 
     const provider = existingProviderArn
       ? iam.OpenIdConnectProvider.fromOpenIdConnectProviderArn(this, 'Provider', existingProviderArn)
@@ -21,10 +27,8 @@ export class GithubDeployStack extends Stack {
       description: `GitHub Actions deploy for ${repo} (${branch} only)`,
       maxSessionDuration: Duration.hours(1),
       assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
-        StringEquals: {
-          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': `repo:${repo}:ref:refs/heads/${branch}`,
-        },
+        StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
+        StringLike: { 'token.actions.githubusercontent.com:sub': subs },
       }),
     });
     // Only the roles that `cdk bootstrap` created. CloudFormation does the rest.

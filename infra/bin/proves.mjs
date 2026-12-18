@@ -19,6 +19,7 @@ if (repo) {
     repo,
     branch: app.node.tryGetContext('githubBranch') || 'main',
     existingProviderArn: app.node.tryGetContext('githubOidcProviderArn'),
+    ids: app.node.tryGetContext('githubIds'),
     description: 'Keyless GitHub Actions deploy role for PROVES',
   });
 }
