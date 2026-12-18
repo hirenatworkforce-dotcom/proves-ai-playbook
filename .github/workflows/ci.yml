@@ -1,0 +1,20 @@
+name: CI
+# Pull requests only; pushes to main run the same checks in deploy.yml.
+on:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: API tests
+        working-directory: api
+        run: npm ci && npm test
+      - name: Check the web app parses
+        run: node --check web/app.js && node --check web/data.js
+      - name: Synthesize the AWS stack
+        working-directory: infra
+        run: npm ci && npx cdk synth --quiet

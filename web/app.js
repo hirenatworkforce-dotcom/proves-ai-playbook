@@ -1,0 +1,737 @@
+// PROVES app: Orbit layout, Deep Sea palette. Plain script, no build step.
+// Reads data.js (stages, templates, idea library) loaded before it.
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>(v===''||v==null||isNaN(+v))?null:+v;
+const fmt=(v,d=1)=>v==null||!isFinite(v)?'–':(+v).toLocaleString('en-US',{maximumFractionDigits:d});
+const usd=v=>v==null||!isFinite(v)?'–':(v<0?'−':'')+'$'+Math.abs(Math.round(v)).toLocaleString('en-US');
+const pct=v=>v==null||!isFinite(v)?'–':(v>0?'+':'')+fmt(v*100,0)+'%';
+const uid=()=>'uc'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let ucs=[],cur=null,view='lab',mode='signedout',armed=null,lastStage='p';
+function fromTpl(t,plat){
+  return {id:uid(),name:t.n,tpl:t.id,plat,problem:'',pop:'',sponsor:'',owner:'',
+    sc:{value:3,vol:3,meas:3,feas:3,risk:2},
+    kpi:{n:t.kpi[0],u:t.kpi[1],dir:t.kpi[2],base:t.kpi[3],target:t.kpi[4],thr:t.kpi[5]},
+    guards:t.g.map(g=>({n:g[0],u:g[1],dir:g[2],base:g[3],limit:g[4],res:''})),
+    design:'control',reqs:'',users:'',weeks:8,start:today(),
+    juris:{nyc:false,il:false,ca:false,co:false,eu:false},
+    gates:{p:[],r:[],o:[],v:[],e:[],s:[]},
+    log:[],fair:[{g:'Group A',apps:'',sel:''},{g:'Group B',apps:'',sel:''}],
+    roi:{users:20,h:t.h,rate:50,hires:1000,dd:t.dd,vac:60,other:0,lic:60000,impl:30000,ihrs:300},
+    prodOwner:'',golive:'',cadence:'Weekly',audit:'',support:'',
+    waves:[{n:'',scope:'',start:'',status:'Planned'}],reviews:[],
+    bd:bdFrom(t.id),bl:blank(),idea:null,
+    upd:Date.now(),created:Date.now()};
+}
+function example(){
+  const u=fromTpl(T[0],'workday');
+  Object.assign(u,{name:'Scheduling agent: Central region store hiring',sample:true,
+    problem:'Coordinators spend most of their week trading emails to book phone screens. Candidates wait three days or more and some accept other offers.',
+    pop:'store associate requisitions in the Central region',sponsor:'VP, Talent Acquisition',owner:'TA analytics manager',
+    sc:{value:5,vol:5,meas:5,feas:4,risk:1},design:'control',reqs:120,users:14,weeks:8,
+    juris:{nyc:false,il:true,ca:false,co:true,eu:false},
+    gates:{p:[1,1,1,1],r:[1,1,1,1,1,1],o:[1,1,1,1,1],v:[1,0],e:[1,1,0,1,0,0,0],s:[]}});
+  u.kpi.base=76;u.kpi.target=12;u.kpi.thr=50;
+  u.guards[0].base=4.1;u.guards[0].limit=4.0;u.guards[0].res=4.5;
+  u.guards[1].base=14;u.guards[1].limit=16;u.guards[1].res=11;
+  const a=[45,62,71,78,82,85,86,88],p=[70,48,30,18,14,11,10,9],c=[77,74,79,75,78,76,73,77],o=[9,7,5,4,3,3,2,2];
+  u.log=a.map((x,i)=>({act:x,pilot:p[i],ctrl:c[i],ovr:o[i],note:i===1?'Two stores still booking by phone':i===3?'Added Spanish-language messages':''}));
+  u.fair=[{g:'Women',apps:412,sel:190},{g:'Men',apps:380,sel:181},{g:'Age 40 and over',apps:150,sel:66},{g:'Under 40',apps:642,sel:305}];
+  u.roi={users:40,h:6,rate:48,hires:2400,dd:2.5,vac:60,other:0,lic:90000,impl:40000,ihrs:300};
+  u.prodOwner='TA operations lead';u.cadence='Weekly';u.support='HR service desk, TA tech queue';
+  // sample baseline: 412 deterministic values centred near 76 hours
+  let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  const vals=Array.from({length:412},()=>Math.max(4,Math.round(76+42*(rnd()+rnd()+rnd()-1.5))));
+  Object.assign(u.bl,{src:'ats',report:'Stage history: screen passed to interview scheduled',from:'2026-07-20',to:'2026-09-28',vals:vals.join(', '),missing:3,dup:0.4,outl:6,holiday:1,comps:[{n:'East region',count:388,med:77},{n:'Warehouse roles',count:205,med:61}],pick:0});
+  const s=blCalc(u),v=Math.round(s.med*10)/10;u.bl.locked={v,at:'2026-09-30',ver:1,n:s.n,src:u.bl.report};u.bl.versions=[u.bl.locked];u.kpi.base=v;
+  u.idea='sched-workday';
+  return u;
+}
+/* ---------- calculations ---------- */
+const tplOf=u=>T.find(t=>t.id===u.tpl)||T[0];
+function calc(u){
+  const r={};const s=u.sc;
+  r.score=Math.round(((s.value*.3+s.vol*.2+s.meas*.2+s.feas*.2+(6-s.risk)*.1))*20);
+  r.verdict=r.score>=70?['Strong first pilot','ok']:r.score>=50?['Viable: shore up the weak scores','mid']:['Park it for now','no'];
+  const L=u.log.filter(w=>num(w.pilot)!=null);
+  const last=L.slice(-4);const avg=k=>{const v=last.map(w=>num(w[k])).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+  r.weeks=L.length;r.pilot=avg('pilot');r.ctrl=avg('ctrl');
+  const ad=u.log.slice(-2).map(w=>num(w.act)).filter(x=>x!=null);r.adopt=ad.length?ad.reduce((a,b)=>a+b,0)/ad.length:null;
+  const k=u.kpi,down=k.dir==='down',base=num(k.base);
+  const ref=(u.design==='control'&&r.ctrl!=null)?r.ctrl:base;r.refName=(u.design==='control'&&r.ctrl!=null)?'control':'baseline';
+  const imp=(a,b)=>a==null||b==null||b===0?null:(down?(b-a)/b:(a-b)/b);
+  r.impRef=imp(r.pilot,ref);r.impBase=imp(r.pilot,base);
+  r.kpiPass=r.impRef!=null&&num(k.thr)!=null?r.impRef*100>=num(k.thr):null;
+  r.targetHit=r.pilot!=null&&num(k.target)!=null?(down?r.pilot<=num(k.target):r.pilot>=num(k.target)):null;
+  r.guards=u.guards.map(g=>{const v=num(g.res),l=num(g.limit);return v==null||l==null?null:(g.dir==='down'?v<=l:v>=l)});
+  r.guardPass=r.guards.length&&r.guards.every(x=>x!=null)?r.guards.every(x=>x):null;
+  const rates=u.fair.map(f=>{const a=num(f.apps),b=num(f.sel);return a&&b!=null?b/a:null});
+  const mx=Math.max(...rates.filter(x=>x!=null),0);
+  r.fair=rates.map(x=>x==null||!mx?null:{rate:x,ir:x/mx});
+  const fv=r.fair.filter(Boolean);r.fairMin=fv.length?Math.min(...fv.map(f=>f.ir)):null;
+  r.fairPass=fv.length>=2?r.fairMin>=0.8:null;
+  r.autoO=[[r.weeks>=6,`At least 6 weeks of pilot data (${r.weeks} logged)`],[r.adopt!=null&&r.adopt>=70,`At least 70% of pilot users active in recent weeks (${r.adopt==null?'not logged':fmt(r.adopt,0)+'%'})`]];
+  r.autoV=[[r.kpiPass===true,`Primary KPI beat the ${fmt(num(k.thr),0)}% threshold (${r.impRef==null?'no results yet':pct(r.impRef)+' vs '+r.refName})`],[r.guardPass===true,'No guardrail breached'],[r.fairPass===true,`Every group passes the four-fifths test (${r.fairMin==null?'not entered':'lowest ratio '+fmt(r.fairMin,2)})`]];
+  const R=u.roi,n=x=>num(x)||0;
+  r.vTime=n(R.users)*n(R.h)*48*n(R.rate);
+  r.vSpeed=n(R.dd)*n(R.hires)*n(R.vac);
+  r.vOther=n(R.other);
+  r.value=r.vTime+r.vSpeed+r.vOther;
+  r.cost=n(R.lic)+n(R.impl)+n(R.ihrs)*n(R.rate);
+  r.net=r.value-r.cost;r.roi=r.cost?r.net/r.cost:null;
+  const mo=(r.value-n(R.lic))/12;r.payback=mo>0?(n(R.impl)+n(R.ihrs)*n(R.rate))/mo:null;
+  // decision
+  const why=[];let dec;
+  if(r.weeks<6||r.pilot==null){dec=['Keep running','mid'];why.push('The pilot needs at least six weeks of logged results before a decision.')}
+  else if(r.fairPass===false){dec=['Hold','no'];why.push('A group falls below the four-fifths ratio. Investigate with legal and the vendor before going further.')}
+  else if(r.guardPass===false){dec=['Hold','no'];why.push('A guardrail metric is worse than its limit. Fix the cause, then rerun.')}
+  else if(r.kpiPass===true&&(r.adopt??0)>=70){dec=['Go to production','ok'];why.push(`The primary KPI improved ${pct(r.impRef)} against the ${r.refName}, above the ${fmt(num(k.thr),0)}% threshold.`);if(r.fairPass==null)why.push('Enter fairness results before the production decision is final.');if(r.guardPass==null)why.push('Enter guardrail results before the production decision is final.')}
+  else if(r.impRef!=null&&r.impRef>0){dec=['Iterate','mid'];why.push(r.kpiPass?'Results beat the threshold but adoption is under 70%. Fix the workflow and training, then rerun two weeks.':`The KPI improved ${pct(r.impRef)} but missed the ${fmt(num(k.thr),0)}% threshold. Check overrides for the cause.`)}
+  else{dec=['Stop','no'];why.push('The KPI did not improve against the '+r.refName+'. Retire this use case and take the next one from the backlog.')}
+  r.dec=dec;r.why=why;
+  // stage progress
+  r.prog={};
+  for(const st of ST){const g=GATES[st.k],c=u.gates[st.k]||[];let t=g.length,d=g.filter((_,i)=>c[i]).length;
+    const a=st.k==='o'?r.autoO:st.k==='v'?r.autoV:[];t+=a.length;d+=a.filter(x=>x[0]).length;r.prog[st.k]=[d,t]}
+  return r;
+}
+/* ---------- config, auth, API and storage ---------- */
+let CFG=null,tok=null,me=null,org=null,saving={},toastT=null;
+const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const back=()=>location.origin+location.pathname;
+const AUTH=()=>CFG.authBase||`https://${CFG.authDomain}`;
+const role=()=>mode==='local'?'admin':(me?.orgs.find(o=>o.id===org)?.role||'viewer');
+const canEdit=()=>role()!=='viewer';
+function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,5000)}
+function setStatus(t){const el=$('#store');if(el)el.textContent=t}
+async function signIn(){
+  const v=b64u(crypto.getRandomValues(new Uint8Array(48))),st=b64u(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem('pkce',JSON.stringify({v,st}));
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href=`${AUTH()}/oauth2/authorize?`+new URLSearchParams({response_type:'code',client_id:CFG.clientId,redirect_uri:back(),scope:'openid email profile',code_challenge_method:'S256',code_challenge:ch,state:st});
+}
+function signOut(){LS.del('proves:tok');LS.del('proves:org');location.href=`${AUTH()}/logout?`+new URLSearchParams({client_id:CFG.clientId,logout_uri:back()})}
+async function tokenReq(p){
+  const r=await fetch(`${AUTH()}/oauth2/token`,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CFG.clientId,...p})});
+  if(!r.ok)throw new Error('Sign-in failed');const j=await r.json();
+  return {id:j.id_token,refresh:j.refresh_token||tok?.refresh,exp:Date.now()+(j.expires_in-60)*1000};
+}
+async function idToken(){
+  if(!tok)return null;
+  if(Date.now()>tok.exp){try{tok=await tokenReq({grant_type:'refresh_token',refresh_token:tok.refresh});LS.set('proves:tok',tok)}catch(e){tok=null;LS.del('proves:tok');return null}}
+  return tok.id;
+}
+async function api(method,path,body){
+  const t=await idToken();
+  if(!t){mode='signedout';view='signin';render();throw new Error('Please sign in again')}
+  const r=await fetch('/api'+path,{method,headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error||('Request failed ('+r.status+')'));e.status=r.status;e.body=j;throw e}
+  return j;
+}
+function save(u){
+  u.upd=Date.now();
+  if(mode==='local'){LS.set('proves:ucs',ucs);return}
+  if(mode!=='cloud'||!canEdit())return;
+  clearTimeout(saving[u.id]);setStatus('Saving…');
+  saving[u.id]=setTimeout(()=>push(u),800);
+}
+async function push(u){
+  const {version=0,updatedAt,updatedBy,...data}=u;
+  try{const r=await api('PUT',`/orgs/${org}/usecases/${u.id}`,{data,version});u.version=r.version;u.updatedAt=r.updatedAt;setStatus('All changes saved.')}
+  catch(e){
+    if(e.status===409&&e.body?.current){const i=ucs.findIndex(x=>x.id===u.id);if(i>-1)ucs[i]=e.body.current;render();toast(`${e.body.current.updatedBy||'Someone'} changed this use case. You are now seeing their latest version.`)}
+    else setStatus('Not saved: '+e.message);
+  }
+  delete saving[u.id];
+}
+async function remove(u){
+  if(mode==='cloud'){try{await api('DELETE',`/orgs/${org}/usecases/${u.id}`)}catch(e){toast(e.message);return}}
+  ucs=ucs.filter(x=>x.id!==u.id);if(cur===u.id)cur=ucs[0]?.id||null;
+  if(mode==='local')LS.set('proves:ucs',ucs);
+  if(!cur)view='lab';render();
+}
+function add(u,v='p'){
+  if(mode==='cloud'&&!canEdit()){toast('Viewers cannot add use cases.');return}
+  u.version=0;ucs.push(u);cur=u.id;view=v;
+  if(mode==='cloud'){clearTimeout(saving[u.id]);saving[u.id]=1;push(u)}else save(u);
+  render();scrollTo({top:0});
+}
+const U=()=>ucs.find(x=>x.id===cur);
+async function poll(){
+  if(mode!=='cloud'||!org||Object.keys(saving).length||document.visibilityState!=='visible')return;
+  const a=document.activeElement;if(a&&$('#main').contains(a)&&a.matches('input,select,textarea'))return;
+  try{
+    const list=await api('GET',`/orgs/${org}/usecases`);let changed=false;
+    const byId=new Map(ucs.map(x=>[x.id,x]));
+    const next=list.map(ensure).map(r=>{const l=byId.get(r.id);if(!l||(r.version||0)>(l.version||0)){changed=true;return r}return l});
+    if(next.length!==ucs.length)changed=true;
+    if(changed){ucs=next.sort((a,b)=>(a.created||0)-(b.created||0));if(!ucs.some(x=>x.id===cur))cur=ucs[0]?.id||null;if(WS_VIEWS.includes(view)||view==='portfolio'||view==='lab')render()}
+  }catch(e){}
+}
+/* ---------- rendering helpers ---------- */
+const id=p=>'f-'+p.replace(/\./g,'-');
+const inp=(p,lab,v,t='text',x='')=>`<label for="${id(p)}">${lab}<input id="${id(p)}" type="${t}" data-k="${p}" value="${esc(v)}" ${t==='number'?'step="any" inputmode="decimal"':''} ${x}></label>`;
+const sel=(p,lab,v,opts)=>`<label for="${id(p)}">${lab}<select id="${id(p)}" data-k="${p}">${opts.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(v)?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+const ta=(p,lab,v,ph='')=>`<label for="${id(p)}">${lab}<textarea id="${id(p)}" data-k="${p}" placeholder="${esc(ph)}">${esc(v)}</textarea></label>`;
+const cell=(p,v,t='text')=>`<input id="${id(p)}" type="${t}" data-k="${p}" value="${esc(v)}" ${t==='number'?'step="any" inputmode="decimal"':''} aria-label="${esc(p)}">`;
+function gateCard(u,k,extra=''){
+  const g=GATES[k],c=u.gates[k]||[];
+  return `<div class="card"><h3>Exit gate</h3>${extra}<ul class="checks">${g.map((x,i)=>`<li><label for="${id('gates.'+k+'.'+i)}"><input type="checkbox" id="${id('gates.'+k+'.'+i)}" data-k="gates.${k}.${i}" ${c[i]?'checked':''}>${esc(x)}</label></li>`).join('')}</ul><p class="note" data-c="gate_${k}"></p></div>`;
+}
+const autoList=a=>`<ul class="checks" style="margin-bottom:10px">${a.map(x=>`<li class="auto"><span class="pill ${x[0]?'ok':'no'}">${x[0]?'Pass':'Not yet'}</span><span>${esc(x[1])}</span></li>`).join('')}</ul>`;
+
+/* computed blocks */
+const C={
+  score:(u,r)=>`<div class="row"><span class="big">${r.score}</span><span>out of 100<br><span class="pill ${r.verdict[1]}">${r.verdict[0]}</span></span></div>${quad(u)}`,
+  hyp:(u,r)=>{const t=tplOf(u),k=u.kpi;return `<p class="hyp">If we use ${esc(t.f[u.plat]||t.f.other)} for ${esc(u.pop||'[the pilot population]')}, ${esc(k.n.toLowerCase())} will move from ${esc(fmt(num(k.base)))} to ${esc(fmt(num(k.target)))} ${esc(k.u)} within ${esc(u.weeks||8)} weeks, worth about ${usd(r.net)} a year net of cost.</p>`},
+  gate_p:(u,r)=>gnote(r,'p'),gate_r:(u,r)=>gnote(r,'r'),gate_o:(u,r)=>gnote(r,'o'),gate_v:(u,r)=>gnote(r,'v'),gate_e:(u,r)=>gnote(r,'e'),gate_s:(u,r)=>gnote(r,'s'),
+  law:u=>{const on=Object.keys(JN).filter(j=>u.juris[j]);return `${on.map(j=>`<details class="lawx" open><summary>${esc(JN[j])}</summary>${esc(LAW[j])}</details>`).join('')}<details class="lawx"><summary>Everywhere: ${LAW.all.length} baseline controls</summary><ul>${LAW.all.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`},
+  autoO:(u,r)=>autoList(r.autoO),
+  autoV:(u,r)=>autoList(r.autoV),
+  opsum:(u,r)=>`<div class="kpis"><div><span>Weeks logged</span><b>${r.weeks}</b></div><div><span>Pilot, recent avg</span><b>${fmt(r.pilot)}</b> ${esc(u.kpi.u)}</div><div><span>${u.design==='control'?'Control, recent avg':'Baseline'}</span><b>${fmt(u.design==='control'?r.ctrl:num(u.kpi.base))}</b> ${esc(u.kpi.u)}</div><div><span>Active users, last 2 weeks</span><b>${r.adopt==null?'–':fmt(r.adopt,0)+'%'}</b></div></div>`,
+  results:(u,r)=>{const k=u.kpi;return `<div class="kpis"><div><span>Baseline</span><b>${fmt(num(k.base))}</b> ${esc(k.u)}</div>${u.design==='control'?`<div><span>Control</span><b>${fmt(r.ctrl)}</b> ${esc(k.u)}</div>`:''}<div><span>Pilot</span><b>${fmt(r.pilot)}</b> ${esc(k.u)}</div><div><span>Change vs ${r.refName}</span><b>${pct(r.impRef)}</b></div><div><span>Target ${fmt(num(k.target))}</span><b>${r.targetHit==null?'–':r.targetHit?'Hit':'Missed'}</b></div></div><p class="note">Last four weeks averaged · pass mark ${fmt(num(k.thr),0)}%</p>`},
+  guardres:(u,r)=>u.guards.map((g,i)=>`<span class="pill ${r.guards[i]==null?'mid':r.guards[i]?'ok':'no'}" style="margin:0 6px 6px 0">${esc(g.n)}: ${r.guards[i]==null?'no result':r.guards[i]?'pass':'breached'}</span>`).join(''),
+  fairres:(u,r)=>`<table class="stack"><thead><tr><th>Group</th><th>Selection rate</th><th>Impact ratio</th><th>Four-fifths</th></tr></thead><tbody>${u.fair.map((f,i)=>{const x=r.fair[i];return `<tr><td>${esc(f.g)}</td><td>${x?fmt(x.rate*100,1)+'%':'–'}</td><td>${x?fmt(x.ir,2):'–'}</td><td>${x?`<span class="pill ${x.ir>=0.8?'ok':'no'}">${x.ir>=0.8?'Pass':'Below 0.8'}</span>`:''}</td></tr>`}).join('')}</tbody></table>`,
+  roiout:(u,r)=>{const mx=Math.max(r.value,r.cost,1);const b=(l,v,c='')=>`<div><span>${l}</span><i class="${c}" style="width:${Math.max(0,v/mx*100)}%"></i><b>${usd(v)}</b></div>`;
+    return `<div class="kpis" style="margin-bottom:12px"><div><span>Year-one net value</span><b>${usd(r.net)}</b></div><div><span>ROI</span><b>${r.roi==null?'–':fmt(r.roi*100,0)+'%'}</b></div><div><span>Payback</span><b>${r.payback==null?'–':fmt(r.payback,1)+' mo'}</b></div></div><div class="bars">${b('Recruiter time',r.vTime)}${b('Faster hiring',r.vSpeed)}${b('Hard savings',r.vOther)}${b('Total cost',r.cost,'c')}</div><details class="note"><summary>How it is calculated</summary>Time = users × hours saved a week × 48 × rate. Speed = days saved × hires × cost of an open role per day. Recruiter time counts as capacity unless hours are redeployed.</details>`},
+  decision:(u,r)=>`<div class="decision"><span class="note">Recommendation</span><div class="big"><span class="pill ${r.dec[1]}" style="font-size:inherit;padding:2px 14px">${r.dec[0]}</span></div>${r.why.map(w=>`<p style="margin:4px 0">${esc(w)}</p>`).join('')}</div>`,
+  md:u=>`<div class="md" id="mdtext">${esc(md(u))}</div>`
+};
+function gnote(r,k){const [d,t]=r.prog[k];return `${d} of ${t} gate checks complete.${d===t?' This stage can close.':''}`}
+function quad(u){
+  const s=u.sc,vx=(s.feas+s.meas)/2,vy=(s.value+s.vol)/2,X=20+(vx-1)/4*200,Y=200-(vy-1)/4*180;
+  return `<svg viewBox="0 0 240 230" style="width:100%;max-width:300px;display:block;margin-top:12px" role="img" aria-label="Value versus ease"><rect x="20" y="20" width="200" height="180" fill="none" stroke="var(--line)"/><line x1="120" y1="20" x2="120" y2="200" stroke="var(--line)"/><line x1="20" y1="110" x2="220" y2="110" stroke="var(--line)"/><text x="170" y="38" text-anchor="middle" font-size="11" fill="var(--good)">Start here</text><text x="70" y="38" text-anchor="middle" font-size="11" fill="var(--soft)">Big but hard</text><text x="170" y="192" text-anchor="middle" font-size="11" fill="var(--soft)">Quick but small</text><text x="70" y="192" text-anchor="middle" font-size="11" fill="var(--soft)">Skip</text><text x="120" y="222" text-anchor="middle" font-size="11" fill="var(--soft)">Ease: feasibility and measurability →</text><text x="10" y="110" font-size="11" fill="var(--soft)" transform="rotate(-90 10 110)" text-anchor="middle">Value and volume →</text><circle cx="${X}" cy="${Y}" r="9" fill="var(--mag)"/></svg>`;
+}
+/* ---------- stage panels ---------- */
+const P={
+p:u=>{const t=tplOf(u);return `
+<div class="card"><h3>Define the use case</h3><div class="grid">
+${inp('name','Use case name',u.name)}
+${sel('plat','Platform',u.plat,Object.entries(PLAT))}
+${sel('tpl','Use case type',u.tpl,T.map(x=>[x.id,x.n]))}
+${inp('pop','Pilot population',u.pop,'text','placeholder="e.g. store roles in the Central region"')}
+${inp('sponsor','Business sponsor',u.sponsor)}
+${inp('owner','Metric owner',u.owner)}
+</div><div style="margin-top:12px">${ta('problem','The problem',u.problem,'What hurts, for whom, what it costs')}</div>
+<p class="ev"><b>Feature:</b> ${esc(t.f[u.plat]||t.f.other)}<br><b>Proof:</b> ${esc(t.ev[0])} <a href="${esc(t.ev[1])}">Source</a></p></div>
+<div class="card"><h3>Score it</h3><div class="grid" style="align-items:start"><div>
+${[['value','Value at stake'],['vol','Volume'],['meas','Measurability'],['feas','Feasibility'],['risk','Risk to candidates']].map(([k,l])=>`<label for="${id('sc.'+k)}" style="margin-bottom:10px">${l}: <span data-c="sv_${k}"></span><input type="range" min="1" max="5" step="1" id="${id('sc.'+k)}" data-k="sc.${k}" value="${u.sc[k]}"></label>`).join('')}
+</div><div data-c="score"></div></div></div>
+<div class="card"><h3>Value hypothesis</h3><div data-c="hyp"></div><button class="btn alt sm" data-act="copyhyp">Copy sentence</button></div>
+${gateCard(u,'p')}`},
+r:u=>`
+<div class="card"><h3>KPI and baseline</h3><div class="grid">
+${inp('kpi.n','KPI',u.kpi.n)}${inp('kpi.u','Unit',u.kpi.u)}
+${sel('kpi.dir','Better is',u.kpi.dir,[['down','Lower'],['up','Higher']])}
+${inp('kpi.base','Baseline',u.kpi.base,'number',u.bl?.locked?'disabled':'')}${inp('kpi.target','Target',u.kpi.target,'number')}${inp('kpi.thr','Minimum improvement to pass (%)',u.kpi.thr,'number')}
+</div><p class="note" style="margin:12px 0 0">${u.bl?.locked?`Baseline locked in version ${u.bl.locked.ver} on ${esc(u.bl.locked.at)}.`:'Build and lock the baseline with its data checks.'} <button class="link" data-act="ws" data-v="bl">Open Baseline</button></p></div>
+<div class="card"><h3>Guardrails <span class="note">must not get worse</span></h3><div class="scroll"><table class="stack"><thead><tr><th>Metric</th><th>Unit</th><th>Better is</th><th>Baseline</th><th>Worst acceptable</th><th></th></tr></thead><tbody>
+${u.guards.map((g,i)=>`<tr><td>${cell(`guards.${i}.n`,g.n)}</td><td>${cell(`guards.${i}.u`,g.u)}</td><td><select id="${id(`guards.${i}.dir`)}" data-k="guards.${i}.dir" aria-label="Better is"><option value="up" ${g.dir==='up'?'selected':''}>Higher</option><option value="down" ${g.dir==='down'?'selected':''}>Lower</option></select></td><td>${cell(`guards.${i}.base`,g.base,'number')}</td><td>${cell(`guards.${i}.limit`,g.limit,'number')}</td><td><button class="btn alt sm" data-act="delrow" data-l="guards" data-i="${i}" aria-label="Remove guardrail">Remove</button></td></tr>`).join('')}
+</tbody></table></div><button class="btn alt sm" data-act="addrow" data-l="guards" style="margin-top:10px">Add guardrail</button></div>
+<div class="card"><h3>Pilot design</h3><div class="grid">
+${sel('design','Comparison',u.design,[['control','Control group keeps the old process'],['prepost','Before and after (no control)']])}
+${inp('reqs','Requisitions in pilot',u.reqs,'number')}${inp('users','Pilot users',u.users,'number')}${inp('weeks','Pilot length (weeks)',u.weeks,'number')}${inp('start','Start date',u.start,'date')}
+</div></div>
+<div class="card"><h3>Compliance <span class="note">where are the pilot jobs?</span></h3><div class="row" style="margin-bottom:10px">${Object.entries(JN).map(([k,n])=>`<label for="${id('juris.'+k)}" style="display:flex;gap:8px;font-weight:400"><input type="checkbox" id="${id('juris.'+k)}" data-k="juris.${k}" ${u.juris[k]?'checked':''}>${esc(n)}</label>`).join('')}</div><div data-c="law"></div><p class="note">As of Dec 2026. Not legal advice.</p></div>
+${gateCard(u,'r')}`,
+o:u=>`
+<div class="card"><h3>Weekly pilot log</h3><div data-c="opsum"></div>
+<svg id="chart" role="img" aria-label="Pilot versus ${u.design==='control'?'control':'baseline'} by week" style="margin-top:14px"></svg>
+<div class="legend"><span><i style="background:var(--mag)"></i>Pilot</span>${u.design==='control'?'<span><i style="background:var(--brown)"></i>Control</span>':''}<span><i style="background:var(--soft)"></i>Baseline</span><span><i style="background:var(--good)"></i>Target</span></div>
+<div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Week</th><th>Active users %</th><th>Pilot ${esc(u.kpi.u)}</th>${u.design==='control'?`<th>Control ${esc(u.kpi.u)}</th>`:''}<th>Overrides</th><th>Note</th><th></th></tr></thead><tbody>
+${u.log.map((w,i)=>`<tr><td>${i+1}</td><td>${cell(`log.${i}.act`,w.act,'number')}</td><td>${cell(`log.${i}.pilot`,w.pilot,'number')}</td>${u.design==='control'?`<td>${cell(`log.${i}.ctrl`,w.ctrl,'number')}</td>`:''}<td>${cell(`log.${i}.ovr`,w.ovr,'number')}</td><td>${cell(`log.${i}.note`,w.note)}</td><td><button class="btn alt sm" data-act="delrow" data-l="log" data-i="${i}" aria-label="Remove week">Remove</button></td></tr>`).join('')}
+</tbody></table></div><button class="btn sm" data-act="addrow" data-l="log" style="margin-top:10px">Add week</button>
+<p class="note">Overrides: times a user rejected the AI output.</p></div>
+${gateCard(u,'o','<div data-c="autoO"></div>')}`,
+v:u=>`
+<div data-c="decision"></div>
+<div class="card"><h3>Primary KPI result</h3><div data-c="results"></div></div>
+<div class="card"><h3>Guardrail results</h3><div class="scroll"><table class="stack"><thead><tr><th>Metric</th><th>Baseline</th><th>Worst acceptable</th><th>Pilot result</th></tr></thead><tbody>
+${u.guards.map((g,i)=>`<tr><td>${esc(g.n)} (${esc(g.u)})</td><td>${esc(fmt(num(g.base)))}</td><td>${esc(fmt(num(g.limit)))}</td><td>${cell(`guards.${i}.res`,g.res,'number')}</td></tr>`).join('')}
+</tbody></table></div><div data-c="guardres" style="margin-top:10px"></div></div>
+<div class="card"><h3>Fairness <span class="note">candidates seen vs advanced, by group</span></h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Group</th><th>Candidates</th><th>Advanced</th><th></th></tr></thead><tbody>
+${u.fair.map((f,i)=>`<tr><td>${cell(`fair.${i}.g`,f.g)}</td><td>${cell(`fair.${i}.apps`,f.apps,'number')}</td><td>${cell(`fair.${i}.sel`,f.sel,'number')}</td><td><button class="btn alt sm" data-act="delrow" data-l="fair" data-i="${i}" aria-label="Remove group">Remove</button></td></tr>`).join('')}
+</tbody></table></div><button class="btn alt sm" data-act="addrow" data-l="fair" style="margin:10px 0">Add group</button>
+<div data-c="fairres"></div><p class="note">Under 0.8 = investigate. A screen, not a legal finding.</p></div>
+<div class="card"><h3>Value model</h3><div class="grid">
+${inp('roi.users','Users at full scale',u.roi.users,'number')}${inp('roi.h','Hours saved per user a week',u.roi.h,'number')}${inp('roi.rate','Loaded cost per hour ($)',u.roi.rate,'number')}
+${inp('roi.hires','Hires a year in scope',u.roi.hires,'number')}${inp('roi.dd','Days saved per hire',u.roi.dd,'number')}${inp('roi.vac','Cost of an open role per day ($)',u.roi.vac,'number')}
+${inp('roi.other','Other hard savings a year ($)',u.roi.other,'number','placeholder="agency fees, job ads"')}${inp('roi.lic','Annual license ($)',u.roi.lic,'number')}${inp('roi.impl','One-time implementation ($)',u.roi.impl,'number')}${inp('roi.ihrs','Internal project hours',u.roi.ihrs,'number')}
+</div><div data-c="roiout"></div></div>
+${gateCard(u,'v','<div data-c="autoV"></div>')}`,
+e:u=>`
+<div class="card"><h3>Run-state service</h3><div class="grid">
+${inp('prodOwner','Product owner',u.prodOwner)}${inp('golive','Production go-live',u.golive,'date')}
+${sel('cadence','KPI and fairness monitoring',u.cadence,[['Weekly','Weekly'],['Every two weeks','Every two weeks'],['Monthly','Monthly']])}
+${inp('audit','Next bias audit',u.audit,'date')}${inp('support','Support path',u.support,'text','placeholder="e.g. HR service desk queue"')}
+</div></div>
+${gateCard(u,'e')}`,
+s:u=>`
+<div class="card"><h3>Expansion waves</h3><div class="scroll"><table class="stack"><thead><tr><th>Wave</th><th>Scope</th><th>Start</th><th>Status</th><th></th></tr></thead><tbody>
+${u.waves.map((w,i)=>`<tr><td>${cell(`waves.${i}.n`,w.n)}</td><td>${cell(`waves.${i}.scope`,w.scope)}</td><td>${cell(`waves.${i}.start`,w.start,'date')}</td><td><select id="${id(`waves.${i}.status`)}" data-k="waves.${i}.status" aria-label="Status">${['Planned','In progress','Live','Paused'].map(s=>`<option ${w.status===s?'selected':''}>${s}</option>`).join('')}</select></td><td><button class="btn alt sm" data-act="delrow" data-l="waves" data-i="${i}" aria-label="Remove wave">Remove</button></td></tr>`).join('')}
+</tbody></table></div><button class="btn alt sm" data-act="addrow" data-l="waves" style="margin-top:10px">Add wave</button></div>
+<div class="card"><h3>Quarterly value reviews</h3><div class="scroll"><table class="stack"><thead><tr><th>Quarter</th><th>KPI value</th><th>Net value ($)</th><th>Keep or retire</th><th></th></tr></thead><tbody>
+${u.reviews.map((w,i)=>`<tr><td>${cell(`reviews.${i}.q`,w.q)}</td><td>${cell(`reviews.${i}.kpi`,w.kpi,'number')}</td><td>${cell(`reviews.${i}.net`,w.net,'number')}</td><td><select id="${id(`reviews.${i}.call`)}" data-k="reviews.${i}.call" aria-label="Keep or retire">${['Keep','Fix','Retire'].map(s=>`<option ${w.call===s?'selected':''}>${s}</option>`).join('')}</select></td><td><button class="btn alt sm" data-act="delrow" data-l="reviews" data-i="${i}" aria-label="Remove review">Remove</button></td></tr>`).join('')}
+</tbody></table></div><button class="btn alt sm" data-act="addrow" data-l="reviews" style="margin-top:10px">Add review</button>
+</div>
+<div class="row" style="margin:22px 0"><button class="btn acc" data-act="view" data-v="start">Start the next use case →</button></div>
+${gateCard(u,'s')}`
+};
+const ROWS={guards:()=>({n:'',u:'',dir:'up',base:'',limit:'',res:''}),log:()=>({act:'',pilot:'',ctrl:'',ovr:'',note:''}),fair:()=>({g:'',apps:'',sel:''}),waves:()=>({n:'',scope:'',start:'',status:'Planned'}),reviews:()=>({q:'',kpi:'',net:'',call:'Keep'})};
+
+function md(u){
+  const r=calc(u),k=u.kpi,t=tplOf(u);
+  const L=[`# ${u.name}`,'',`Platform: ${PLAT[u.plat]} · Feature: ${t.f[u.plat]||t.f.other} · Sponsor: ${u.sponsor||'–'} · Metric owner: ${u.owner||'–'}`,'',`## Recommendation: ${r.dec[0]}`,...r.why.map(w=>'- '+w),'',`## Value hypothesis`,`If we use ${t.f[u.plat]||t.f.other} for ${u.pop||'the pilot population'}, ${k.n.toLowerCase()} will move from ${fmt(num(k.base))} to ${fmt(num(k.target))} ${k.u} within ${u.weeks||8} weeks.`,'',
+  `## Result`,`| Measure | Value |`,`| --- | --- |`,`| Baseline | ${fmt(num(k.base))} ${k.u} |`,...(u.design==='control'?[`| Control (last 4 weeks) | ${fmt(r.ctrl)} ${k.u} |`]:[]),`| Pilot (last 4 weeks) | ${fmt(r.pilot)} ${k.u} |`,`| Change vs ${r.refName} | ${pct(r.impRef)} (pass mark ${fmt(num(k.thr),0)}%) |`,`| Weeks logged | ${r.weeks} |`,`| Active users, last 2 weeks | ${r.adopt==null?'–':fmt(r.adopt,0)+'%'} |`,'',
+  `## Guardrails`,...u.guards.map((g,i)=>`- ${g.n}: baseline ${fmt(num(g.base))}, limit ${fmt(num(g.limit))}, pilot ${fmt(num(g.res))} — ${r.guards[i]==null?'no result':r.guards[i]?'pass':'breached'}`),'',
+  `## Fairness (four-fifths screen)`,...u.fair.map((f,i)=>`- ${f.g}: ${r.fair[i]?fmt(r.fair[i].rate*100,1)+'% advanced, impact ratio '+fmt(r.fair[i].ir,2):'not entered'}`),'',
+  `## Value, year one`,`- Recruiter time: ${usd(r.vTime)}`,`- Faster hiring: ${usd(r.vSpeed)}`,`- Hard savings: ${usd(r.vOther)}`,`- Total cost: ${usd(r.cost)}`,`- Net value: ${usd(r.net)} · ROI ${r.roi==null?'–':fmt(r.roi*100,0)+'%'} · Payback ${r.payback==null?'–':fmt(r.payback,1)+' months'}`,'',
+  `## Baseline`,u.bl?.locked?`- Locked at ${fmt(u.bl.locked.v)} ${k.u} (version ${u.bl.locked.ver}, ${u.bl.locked.at})${u.bl.locked.n?`, n = ${u.bl.locked.n}`:''}${u.bl.locked.src?`, source: ${u.bl.locked.src}`:''}`:'- Not locked yet','',
+  `## Breakdown`,...[1,2].map(w=>`- Wave ${w}: `+((u.bd?.items||[]).filter(i=>+i[4]===w&&String(i[1]).trim()).map(i=>`${LENS[i[0]].n}: ${i[1]}`).join('; ')||'none')),'',
+  `## Stage gates`,...ST.map(s=>`- ${s.n}: ${r.prog[s.k][0]} of ${r.prog[s.k][1]} checks`),'',`Generated with PROVES - Your AI Playbook for Recruitment${u.sample?' (worked example, sample numbers)':''}.`];
+  return L.join('\n');
+}
+/* ---------- views ---------- */
+function startView(){
+  return `<div class="labhead"><div><h1>Start from a template</h1><p class="goal">Or pick a proven idea in the <button class="link" data-act="view" data-v="lab">Idea Lab</button>.</p></div></div>
+<div class="card"><div class="row"><label for="newplat" style="min-width:260px">Platform<select id="newplat">${Object.entries(PLAT).map(([k,n])=>`<option value="${k}" ${k===myPlat()?'selected':''}>${esc(n)}</option>`).join('')}</select></label><button class="btn ghost" data-act="example">See a worked example</button></div></div>
+<div class="ideas">${T.map(t=>`<div class="idea"><span class="chip" style="align-self:flex-start">${t.kpi[2]==='down'?'Lower is better':'Higher is better'}</span><h3>${esc(t.n)}</h3><p>${esc(t.kpi[0])}</p><p class="note">${esc(featureOn(t.id,myPlat()||'other'))}</p><button class="btn sm" data-act="new" data-t="${t.id}">Start this one</button></div>`).join('')}</div>`;
+}
+function portfolio(){
+  if(!ucs.length)return `<h2 class="sr">Portfolio</h2><p class="goal">No use cases yet.</p>`;
+  const rows=ucs.map(u=>{const r=calc(u);const st=ST.find(s=>r.prog[s.k][0]<r.prog[s.k][1])||ST[5];return {u,r,st}});
+  const tot=rows.reduce((a,x)=>a+(x.r.dec[0]==='Go to production'||x.st.k==='e'||x.st.k==='s'?x.r.net:0),0);
+  const out=rows.map(x=>({Use_case:x.u.name,Platform:PLAT[x.u.plat],Stage:x.st.n,Priority:x.r.score,KPI_change:pct(x.r.impRef),Net_value:usd(x.r.net),Recommendation:x.r.dec[0]}));
+  window.__rows=out;
+  return `<h2 class="sr">Portfolio</h2>
+<div class="card"><div class="kpis"><div><span>Use cases</span><b>${ucs.length}</b></div><div><span>Ready for or in production</span><b>${rows.filter(x=>x.r.dec[0]==='Go to production').length}</b></div><div><span>Proven net value, year one</span><b>${usd(tot)}</b></div></div></div>
+<div class="card scroll"><table class="stack" id="ptable"><thead><tr><th>Use case</th><th>Platform</th><th>Current stage</th><th>Priority</th><th>KPI change</th><th>Net value</th><th>Recommendation</th></tr></thead><tbody>${rows.map(x=>`<tr><td><a href="#" data-act="open" data-id="${esc(x.u.id)}">${esc(x.u.name)}</a></td><td>${esc(PLAT[x.u.plat])}</td><td>${esc(x.st.n)}</td><td>${x.r.score}</td><td>${pct(x.r.impRef)}</td><td>${usd(x.r.net)}</td><td><span class="pill ${x.r.dec[1]}">${esc(x.r.dec[0])}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
+function scorecard(u){
+  return `<h2>Scorecard</h2>${u.sample?'<p class="sample">Worked example with sample numbers</p>':''}<div data-c="decision"></div><div class="card"><div class="row" style="margin-bottom:12px"><button class="btn" data-act="copymd">Copy as Markdown</button><button class="btn ghost" data-act="dl">Download .md file</button><span class="note" id="cpmsg"></span></div><div data-c="md"></div></div>`;
+}
+async function teamView(m){
+  if(mode!=='cloud'){m.innerHTML=`<h2>Team</h2><p class="goal">Teams need an account. You are working in this browser only.</p>${CFG?'<button class="btn mag" data-act="signin">Sign in</button>':''}`;return}
+  const create=`<div class="card"><h3>${org?'Create another organization':'Create your organization'}</h3><div class="row"><label for="neworg" style="flex:1;min-width:220px">Organization name<input id="neworg" placeholder="e.g. Acme Talent Acquisition"></label><button class="btn" data-act="createorg" style="align-self:flex-end">Create</button></div><p class="note">Have an invite link? Just open it.</p></div>`;
+  if(!org){m.innerHTML=`<h2>Welcome</h2>${create}`;return}
+  m.innerHTML='<p>Loading team…</p>';
+  try{
+    const o=await api('GET',`/orgs/${org}`);if(view!=='team')return;
+    const admin=o.role==='admin';
+    m.innerHTML=`<h2>${esc(o.name)}</h2><p class="goal">You are ${o.role==='admin'?'an':'a'} <mark>${esc(o.role)}</mark></p>
+${admin?`<div class="card"><h3>Invite</h3><div class="grid"><label for="invemail">Email <span class="note">optional</span><input id="invemail" type="email"></label><label for="invrole">Role<select id="invrole"><option value="editor">Editor</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></label></div><button class="btn" data-act="invite" style="margin-top:12px">Create invite link</button><div id="invout" style="margin-top:12px"></div></div>
+<div class="card scroll"><h3>Members</h3><table class="stack"><thead><tr><th>Email</th><th>Role</th><th></th></tr></thead><tbody>${o.members.map(x=>`<tr><td>${esc(x.email||x.sub)}</td><td>${esc(x.role)}</td><td>${x.sub===me.sub?'You':`<button class="btn alt sm" data-act="rmmember" data-sub="${esc(x.sub)}">Remove</button>`}</td></tr>`).join('')}</tbody></table></div>`:''}
+${create}`;
+  }catch(e){m.innerHTML=`<p>${esc(e.message)}</p>`}
+}
+async function usageView(m){
+  if(mode!=='cloud'||!org){m.innerHTML='<h2>Usage</h2><p class="goal">Sign in to see usage.</p>';return}
+  m.innerHTML='<p>Loading usage…</p>';
+  try{
+    const d=await api('GET',`/orgs/${org}/usage`);if(view!=='usage')return;
+    let adminHtml='';
+    if(me.admin){try{const p=await api('GET','/platform/usage');adminHtml=`<div class="card scroll"><h3>Platform usage, ${esc(p.month)} (admins only)</h3><table class="stack"><thead><tr><th>Organization</th><th>API requests</th><th>DB capacity units</th><th>Active users</th></tr></thead><tbody>${p.orgs.map(o=>`<tr><td>${esc(o.orgId)}</td><td>${fmt(o.requests,0)}</td><td>${fmt(o.capacity,1)}</td><td>${fmt(o.users,0)}</td></tr>`).join('')}</tbody></table></div>`}catch(e){}}
+    m.innerHTML=`<h2>Usage and cost</h2>
+<div class="card"><h3>Usage by month</h3><div class="ubars">${(()=>{const mx=Math.max(1,...d.usage.map(u=>u.requests));return d.usage.slice().reverse().map(u=>`<div><i style="height:${Math.max(4,u.requests/mx*100)}%"></i><span>${esc(u.month.slice(5))}</span></div>`).join('')})()}</div></div><div class="card scroll"><h3>Detail</h3><table class="stack"><thead><tr><th>Month</th><th>API requests</th><th>DB capacity units</th><th>Active users</th></tr></thead><tbody>${d.usage.map(u=>`<tr><td>${esc(u.month)}</td><td>${fmt(u.requests,0)}</td><td>${fmt(u.capacity,1)}</td><td>${fmt(u.users,0)}</td></tr>`).join('')||'<tr><td colspan="4">No usage yet.</td></tr>'}</tbody></table></div>
+<div class="card"><h3>Cost-share statements</h3>${d.statements.length?d.statements.map(s=>`<p style="margin-bottom:4px"><b>${esc(s.month)}: ${usd2(s.total)}</b> of a ${usd2(s.platformTotal)} platform bill</p><div class="scroll"><table class="stack"><thead><tr><th>AWS service</th><th>Split by</th><th>Your share</th><th>Amount</th></tr></thead><tbody>${(s.lines||[]).map(l=>`<tr><td>${esc(l.service)}</td><td>${esc(l.driver)}</td><td>${fmt(l.share*100,1)}%</td><td>${usd2(l.amount)}</td></tr>`).join('')}</tbody></table></div>`).join(''):'<p style="margin:0">No statements yet. The first one appears on the 3rd of next month.</p>'}
+<details class="note"><summary>How the split works</summary>API Gateway, Lambda and logs by requests · DynamoDB by capacity units · Cognito, CloudFront and S3 by active users. Free-tier savings flow through.</details></div>${adminHtml}`;
+  }catch(e){m.innerHTML=`<p>${esc(e.message)}</p>`}
+}
+const usd2=v=>v==null?'–':'$'+(+v).toFixed(2);
+async function feedbackView(m){
+  const ctxt=ST.find(s=>s.k===lastStage)?.n||'';
+  const form=`<div class="card"><h3>Send feedback</h3><div class="grid"><label for="fbkind">Type<select id="fbkind"><option value="idea">Idea or suggestion</option><option value="bug">Something is broken</option><option value="question">Question</option><option value="praise">What works well</option></select></label><label for="fbctx">About<input id="fbctx" value="${esc(ctxt)}"></label></div><label for="fbtext" style="margin-top:12px">Your feedback<textarea id="fbtext" placeholder="What happened, or what would help?"></textarea></label><button class="btn mag" data-act="sendfb" style="margin-top:12px">Send</button></div>`;
+  if(mode!=='cloud'){m.innerHTML=`<h2>Feedback</h2><p class="goal">Sign in to send feedback and vote.</p>${CFG?'<button class="btn mag" data-act="signin">Sign in</button>':''}${CFG?.repoUrl?`<p>Or open an issue on <a href="${esc(CFG.repoUrl)}/issues">the project’s issue tracker</a>.</p>`:''}`;return}
+  m.innerHTML=`<h2>Feedback</h2>${form}<div id="fblist"><p>Loading…</p></div>`;
+  try{
+    const list=await api('GET','/feedback');if(view!=='feedback')return;
+    $('#fblist').innerHTML=list.length?list.map(f=>`<div class="card"><div class="row"><span class="pill mid">${esc(f.kind)}</span><span class="pill ${f.status==='done'?'ok':f.status==='declined'?'no':'mid'}">${esc(f.status)}</span>${f.public?'':'<span class="note">Private</span>'}<span class="note" style="margin-left:auto">${esc(f.created.slice(0,10))}${f.context?' · '+esc(f.context):''}${f.email?' · '+esc(f.email):''}</span></div><p>${esc(f.text)}</p>${f.response?`<p class="ev">Maintainer: ${esc(f.response)}</p>`:''}<div class="row"><button class="btn alt sm" data-act="vote" data-id="${esc(f.id)}">Vote · ${f.votes}</button></div>${me.admin?`<div class="grid" style="margin-top:12px"><label for="st-${esc(f.id)}">Status<select id="st-${esc(f.id)}">${['new','planned','in-progress','done','declined'].map(s=>`<option ${f.status===s?'selected':''}>${s}</option>`).join('')}</select></label><label for="rs-${esc(f.id)}">Response<input id="rs-${esc(f.id)}" value="${esc(f.response)}"></label><label for="pb-${esc(f.id)}" style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="pb-${esc(f.id)}" ${f.public?'checked':''}>Show on public roadmap</label></div><button class="btn sm" data-act="triage" data-id="${esc(f.id)}" style="margin-top:8px">Save</button>`:''}</div>`).join(''):'<p>No feedback yet. Be the first.</p>';
+  }catch(e){$('#fblist').innerHTML=`<p>${esc(e.message)}</p>`}
+}
+function drawChart(){
+  const svg=$('#chart');const u=U();if(!svg||!u)return;
+  const W=svg.clientWidth||600,H=260,pl=44,pr=14,pt=14,pb=30;
+  const L=u.log;const vals=[];L.forEach(w=>{[w.pilot,u.design==='control'?w.ctrl:null].forEach(v=>{if(num(v)!=null)vals.push(+v)})});
+  [u.kpi.base,u.kpi.target].forEach(v=>{if(num(v)!=null)vals.push(+v)});
+  if(!L.length||!vals.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--soft)" font-size="14">Add your first week of results to see the trend.</text>`;return}
+  const mx=Math.max(...vals)*1.08,mn=Math.min(0,...vals);
+  const X=i=>pl+(L.length===1?(W-pl-pr)/2:i*(W-pl-pr)/(L.length-1)),Y=v=>pt+(1-(v-mn)/(mx-mn||1))*(H-pt-pb);
+  const path=k=>{let d='',on=false;L.forEach((w,i)=>{const v=num(w[k]);if(v==null){on=false;return}d+=(on?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);on=true});return d};
+  const ticks=[0,.25,.5,.75,1].map(f=>mn+f*(mx-mn));
+  let s=ticks.map(t=>`<line x1="${pl}" x2="${W-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${pl-6}" y="${Y(t)+4}" text-anchor="end" font-size="12" fill="var(--soft)">${fmt(t,0)}</text>`).join('');
+  s+=L.map((_,i)=>`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--soft)">W${i+1}</text>`).join('');
+  if(num(u.kpi.base)!=null)s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(+u.kpi.base)}" y2="${Y(+u.kpi.base)}" stroke="var(--soft)" stroke-dasharray="5 4"/>`;
+  if(num(u.kpi.target)!=null)s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(+u.kpi.target)}" y2="${Y(+u.kpi.target)}" stroke="var(--good)" stroke-dasharray="5 4"/>`;
+  if(u.design==='control')s+=`<path d="${path('ctrl')}" fill="none" stroke="var(--brown)" stroke-width="2.5"/>`;
+  s+=`<path d="${path('pilot')}" fill="none" stroke="var(--mag)" stroke-width="3.5"/>`;
+  s+=L.map((w,i)=>num(w.pilot)==null?'':`<circle cx="${X(i)}" cy="${Y(+w.pilot)}" r="4.5" fill="var(--mag)"/>`).join('');
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+}
+const chartRO=new ResizeObserver(()=>drawChart());chartRO.observe($('#main'));
+/* ---------- platform, Idea Lab, Breakdown, Baseline ---------- */
+const STAGE_VIEWS=['p','r','o','v','e','s'];
+const WS_VIEWS=STAGE_VIEWS.concat(['bd','bl','scorecard']);
+const VNAME={bd:'Breakdown',bl:'Baseline',scorecard:'Scorecard'};
+const PSHORT={avature:'Avature',workday:'Workday',sap:'SAP SuccessFactors',phenom:'Phenom',eightfold:'Eightfold AI',ashby:'Ashby',other:'Other'};
+let lab={lens:[],step:''};
+const myPlat=()=>LS.get('proves:plat')||'';
+const featureOn=(tplId,plat)=>{const t=T.find(x=>x.id===tplId)||T[0];return t.f[plat]||t.f.other};
+const blank=()=>({src:'ats',report:'',from:'',to:'',vals:'',med:'',p25:'',p75:'',n:'',missing:'',dup:'',outl:'',holiday:0,comps:[{n:'',count:'',med:''}],pick:-1,locked:null,versions:[]});
+const bdFrom=id=>{const b=BD[id]||BD.sched;return {steps:b.steps.map(s=>[...s]),share:{...b.share},items:b.items.map(i=>[...i])}};
+function ensure(u){u.bd=u.bd||bdFrom(u.tpl);u.bl=u.bl||blank();return u}
+function totals(r){return ST.reduce((a,s)=>[a[0]+r.prog[s.k][0],a[1]+r.prog[s.k][1]],[0,0])}
+function nextStep(u,r){
+  if(!u.pop)return{k:'p',text:'Name the pilot population'};
+  for(const s of ST){
+    if(s.k==='r'&&!u.bl?.locked)return{k:'bl',text:'Build and lock the baseline'};
+    const auto=s.k==='o'?r.autoO:s.k==='v'?r.autoV:[];
+    const a=auto.find(x=>!x[0]);
+    if(a)return{k:s.k,text:a[1].replace(/\s*\(.*\)$/,'')};
+    const g=GATES[s.k],c=u.gates[s.k]||[],i=g.findIndex((_,j)=>!c[j]);
+    if(i>-1)return{k:s.k,text:g[i]};
+  }
+  return{k:'s',text:'Run the next quarterly value review'};
+}
+const vname=k=>VNAME[k]||ST.find(s=>s.k===k)?.n||'';
+function miniRing(p,col){const C=2*Math.PI*17;return `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="none" style="stroke:var(--card2)" stroke-width="6"/><circle cx="22" cy="22" r="17" fill="none" style="stroke:${col}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C*p/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 22 22)"/></svg>`}
+function dial(u,r){
+  const C=2*Math.PI*200,L=C/6-12;let segs='',fill='',labs='';
+  ST.forEach((s,i)=>{const [d,t]=r.prog[s.k],rot=-88+i*60,a=(-60+i*60)*Math.PI/180,done=t&&d===t;
+    segs+=`<circle class="seg" data-act="stage" data-s="${s.k}" cx="260" cy="260" r="200" fill="none" style="stroke:var(--card2)" stroke-width="${view===s.k?42:34}" stroke-dasharray="${L.toFixed(1)} ${C.toFixed(1)}" transform="rotate(${rot} 260 260)"><title>${s.n}: ${d} of ${t}</title></circle>`;
+    if(d)fill+=`<circle cx="260" cy="260" r="200" fill="none" pointer-events="none" style="stroke:${done?'var(--pass)':'var(--act)'}" stroke-width="${view===s.k?42:34}" stroke-dasharray="${(L*d/t).toFixed(1)} ${C.toFixed(1)}" transform="rotate(${rot} 260 260)"/>`;
+    labs+=`<text x="${(260+250*Math.cos(a)).toFixed(0)}" y="${(268+250*Math.sin(a)).toFixed(0)}" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="800" font-size="22" style="fill:${done?'var(--pass)':d?'var(--act)':'var(--soft)'}">${s.n[0]}</text>`});
+  const k=u.kpi,big=`${fmt(num(k.base))} → ${r.pilot==null?'?':fmt(r.pilot)}`,fs=Math.min(54,Math.round(250/(big.length*.62)));
+  const kn=k.n.length>30?k.n.slice(0,28)+'…':k.n;
+  return `<svg class="dial" viewBox="-30 -30 580 580" role="img" aria-label="Six PROVES stages around the outcome: ${esc(k.n)} ${esc(big)} ${esc(k.u)}">${segs}${fill}<circle cx="260" cy="260" r="150" style="fill:var(--card)"/>${labs}<text x="260" y="196" text-anchor="middle" font-size="15" style="fill:var(--soft)">${esc(kn)}, ${esc(k.u)}</text><text x="260" y="${258+fs/3}" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="800" font-size="${fs}" style="fill:var(--ink)">${esc(big)}</text><text x="260" y="320" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="700" font-size="30" style="fill:var(--pass)">${pct(r.impRef)}</text><text x="260" y="350" text-anchor="middle" font-size="14" style="fill:var(--soft)">vs ${esc(r.refName)}</text></svg>`;
+}
+function keyChips(r){
+  return `<div class="key" aria-label="PROVES stages">${ST.map(s=>{const [d,t]=r.prog[s.k],cl=view===s.k?'on':t&&d===t?'done':d?'part':'todo';return `<button class="${cl}" data-act="stage" data-s="${s.k}"><span class="L">${s.n[0]}</span><span class="nm">${s.n}</span><small>${d}/${t}</small></button>`}).join('')}</div>`;
+}
+C.hero=(u,r)=>{
+  const [d,t]=totals(r),nx=nextStep(u,r);
+  return `<div class="ws"><div><h1>${esc(u.name)}</h1><div class="chips"><span class="chip">${esc(PSHORT[u.plat])}</span><span class="chip">${esc(tplOf(u).n)}</span>${u.bl?.locked?`<span class="chip">Baseline v${u.bl.locked.ver} locked</span>`:''}${u.sample?'<span class="chip warm">Sample data</span>':''}</div>${dial(u,r)}${keyChips(r)}</div>
+<div class="side"><div class="tile dec ${r.dec[1]==='ok'?'':r.dec[1]}"><span>Decision</span><b>${esc(r.dec[0])}</b></div>
+<div class="tile"><span>Net value, year one</span><b>${usd(r.net)}</b><small>${r.roi==null?'':fmt(r.roi*100,0)+'% ROI'}${r.payback==null?'':' · '+fmt(r.payback,1)+' month payback'}</small></div>
+<div class="tile"><span>Progress</span><b>${d}<small style="display:inline;font-size:18px"> / ${t}</small></b><small>gate checks complete</small></div>
+<div class="tile next"><span>Next step · ${esc(vname(nx.k))}</span><p>${esc(nx.text)}</p>${view===nx.k?'':`<button class="btn sm" data-act="ws" data-v="${nx.k}">Open ${esc(vname(nx.k))}</button>`}</div></div></div>
+<div class="subnav"><button class="${view==='bd'?'on':''}" data-act="ws" data-v="bd">Breakdown</button><button class="${view==='bl'?'on':''}" data-act="ws" data-v="bl">Baseline</button><button class="${view==='scorecard'?'on':''}" data-act="ws" data-v="scorecard">Scorecard</button></div>`;
+};
+
+/* Breakdown */
+function lane(u,L){
+  const its=u.bd.items.map((it,i)=>[it,i]).filter(([it])=>it[0]===L);
+  return `<div class="lane ${L}"><h3>${LENS[L].n}<small>${LENS[L].d}</small></h3>${its.map(([it,i])=>`<div class="item"><textarea id="${id(`bd.items.${i}.1`)}" data-k="bd.items.${i}.1" aria-label="${LENS[L].n} idea">${esc(it[1])}</textarea><div class="row"><label for="${id(`bd.items.${i}.2`)}">Fixes step<input id="${id(`bd.items.${i}.2`)}" data-k="bd.items.${i}.2" value="${esc(it[2])}" style="width:64px"></label><label for="${id(`bd.items.${i}.3`)}">Effort<select id="${id(`bd.items.${i}.3`)}" data-k="bd.items.${i}.3">${['S','M','L'].map(x=>`<option ${it[3]===x?'selected':''}>${x}</option>`).join('')}</select></label><label for="${id(`bd.items.${i}.4`)}">Wave<select id="${id(`bd.items.${i}.4`)}" data-k="bd.items.${i}.4">${[1,2].map(w=>`<option value="${w}" ${+it[4]===w?'selected':''}>${w}</option>`).join('')}</select></label><button class="link" data-act="delitem" data-i="${i}">Remove</button></div></div>`).join('')}<button class="btn ghost sm" data-act="additem" data-l="${L}">+ Add</button></div>`;
+}
+function bdPanel(u){
+  const b=u.bd;
+  return `<div class="stagehead"><b class="L" style="background:var(--int);color:var(--onint)">B</b><div><h2>Break it down</h2><p class="goal">What should a rule, a model and a connection each do?</p></div></div>
+<p class="ev">On ${esc(PSHORT[u.plat])}: <b>${esc(featureOn(u.tpl,u.plat))}</b></p>
+<div class="card"><h3>Today's process <span class="note">each step and how long it takes</span></h3><div class="proc">${b.steps.map((s,i)=>`<div class="s"><b>Step ${i+1}</b>${cell(`bd.steps.${i}.0`,s[0])}${cell(`bd.steps.${i}.1`,s[1])}<button class="link" data-act="delstep" data-i="${i}">Remove</button></div>`).join('')}</div><button class="btn ghost sm" data-act="addstep" style="margin-top:10px">+ Step</button></div>
+<div class="sparks" style="margin:16px 0"><div><i style="background:var(--act)"></i><span><b>Automation:</b> ${LENS.auto.q}</span></div><div><i style="background:var(--pass)"></i><span><b>AI:</b> ${LENS.ai.q}</span></div><div><i style="background:var(--int)"></i><span><b>Integration:</b> ${LENS.int.q}</span></div></div>
+<div class="lanes">${['auto','ai','int'].map(L=>lane(u,L)).join('')}</div>
+<div class="card"><h3>Share of improvement <span class="note">your team's estimate</span></h3><div class="grid">${['auto','int','ai'].map(L=>`<label for="${id('bd.share.'+L)}">${LENS[L].n}<input type="range" min="0" max="100" step="5" id="${id('bd.share.'+L)}" data-k="bd.share.${L}" value="${b.share[L]}"></label>`).join('')}</div><div data-c="bdbar" style="margin-top:12px"></div></div>
+<div class="card"><h3>Recommended play</h3><div data-c="bdwaves"></div><div class="row" style="margin-top:14px"><button class="btn" data-act="ws" data-v="p">Wave 1 becomes your pilot: open Prioritize</button></div></div>`;
+}
+C.bdbar=u=>{const s=u.bd.share,tot=(s.auto+s.int+s.ai)||1;const seg=(L,bg,fg)=>{const p=Math.round(s[L]/tot*100);return p?`<div style="width:${p}%;background:${bg};color:${fg}">${LENS[L].n} ${p}%</div>`:''};return `<div class="stackbar">${seg('auto','var(--act)','var(--onact)')}${seg('int','var(--int)','var(--onint)')}${seg('ai','var(--pass)','var(--onpass)')}</div>`};
+C.bdwaves=u=>{const w=n=>u.bd.items.filter(i=>+i[4]===n&&String(i[1]).trim());const li=a=>a.length?`<ul>${a.map(i=>`<li><span class="tag ${i[0]}">${LENS[i[0]].n}</span> ${esc(i[1])}${i[3]?` <span class="note">· effort ${esc(i[3])}</span>`:''}</li>`).join('')}</ul>`:'<p class="note">Nothing yet.</p>';const lo=w(1).filter(i=>i[0]==='ai').length;return `<div class="waves"><div><b>Wave 1</b> <span class="note">${lo?'includes AI: keep a human fallback':'rules and connections, low risk'}</span>${li(w(1))}</div><div><b>Wave 2</b> <span class="note">after Wave 1 proves out</span>${li(w(2))}</div></div>`};
+
+/* Baseline */
+function blCalc(u){
+  const b=u.bl||blank(),vals=String(b.vals||'').split(/[\s,;]+/).map(Number).filter(x=>isFinite(x)&&x>=0);
+  const q=(a,p)=>{const i=(a.length-1)*p,lo=Math.floor(i),hi=Math.ceil(i);return a[lo]+(a[hi]-a[lo])*(i-lo)};
+  let n,med,p25,p75,hist=null,fromVals=false;
+  if(vals.length>=5){const a=[...vals].sort((x,y)=>x-y);n=a.length;med=q(a,.5);p25=q(a,.25);p75=q(a,.75);fromVals=true;
+    const mx=a[a.length-1]||1,bins=11,w=mx/bins;hist=Array(bins).fill(0);a.forEach(x=>hist[Math.min(bins-1,Math.floor(x/w))]++);hist={c:hist,mx,mi:Math.min(bins-1,Math.floor(med/w))}}
+  else{n=num(b.n);med=num(b.med);p25=num(b.p25);p75=num(b.p75)}
+  const f={};
+  if(num(b.missing)!=null||num(b.dup)!=null)f.quality=Math.max(0,Math.min(100,Math.round(100-(num(b.missing)||0)*4-(num(b.dup)||0)*8-Math.min(10,num(b.outl)||0))));
+  if(n)f.volume=Math.min(100,Math.round(n/200*100));
+  const c=b.comps[b.pick];
+  if(u.design==='prepost')f.comparability=60;
+  else if(c&&num(c.med)!=null&&med)f.comparability=Math.max(0,Math.round(100-Math.abs(num(c.med)-med)/med*300));
+  if(b.from&&b.to)f.seasonality=b.holiday?70:95;
+  const fv=Object.values(f),score=fv.length?Math.round(fv.reduce((a,x)=>a+x,0)/fv.length):null;
+  let best=-1,bd=1e9;b.comps.forEach((x,i)=>{const m=num(x.med),k=num(x.count);if(m==null||!med)return;const dd=Math.abs(m-med)/med;if((k==null||!n||k>=n*.3)&&dd<bd){bd=dd;best=i}});
+  return {n,med,p25,p75,hist,fromVals,f,score,ready:score!=null&&score>=75&&fv.length===4,best};
+}
+function blPanel(u){
+  const b=u.bl,k=u.kpi,L=b.locked;
+  return `<div class="stagehead"><b class="L" style="background:var(--pass);color:var(--onpass)">B</b><div><h2>Baseline</h2><p class="goal">${esc(k.n)}, ${esc(k.u)}. Lock it before go-live.</p></div></div>
+${L?`<div class="locked"><div><b>Locked at ${fmt(L.v)} ${esc(k.u)}</b><div class="note">Version ${L.ver} · ${esc(L.at)}</div></div><button class="btn ghost sm" data-act="unlock" style="margin-left:auto">Start a new version</button></div>`:''}
+${u.sample?'<p class="sample">Sample numbers</p>':''}
+<div class="bl"><div class="steps" data-c="blsteps"></div><div class="blf">
+<div class="card"><h3>Source and window</h3><div class="grid">${sel('bl.src','Data source',b.src,[['ats','ATS report'],['hris','HRIS report'],['sheet','Spreadsheet export'],['manual','Manual count']])}${inp('bl.report','Report and fields',b.report,'text','placeholder="e.g. Stage history: screen passed to interview scheduled"')}${inp('bl.from','From',b.from,'date')}${inp('bl.to','To',b.to,'date')}</div></div>
+<div class="card"><h3>Values <span class="note">paste one number per requisition, or type the summary</span></h3>${ta('bl.vals','Values',b.vals,'76, 52, 98, 81, …')}<div class="grid" style="margin-top:12px">${inp('bl.med','Median',b.med,'number')}${inp('bl.p25','25th percentile',b.p25,'number')}${inp('bl.p75','75th percentile',b.p75,'number')}${inp('bl.n','Count',b.n,'number')}</div><div data-c="blstats"></div></div>
+<div class="card"><h3>Quality checks</h3><div class="grid">${inp('bl.missing','Missing timestamps, %',b.missing,'number')}${inp('bl.dup','Duplicate candidates, %',b.dup,'number')}${inp('bl.outl','Outliers capped',b.outl,'number')}<label for="${id('bl.holiday')}" style="display:flex;gap:10px;align-items:center;font-weight:500"><input type="checkbox" id="${id('bl.holiday')}" data-k="bl.holiday" ${b.holiday?'checked':''}>Holiday or unusual weeks in the window</label></div></div>
+<div class="card"><h3>Comparison group</h3>${u.design==='prepost'?'<p class="note">Your design is before-and-after, so no group is needed. Change it in Ready.</p>':''}<div class="scroll"><table class="stack"><thead><tr><th>Group</th><th>Requisitions</th><th>Median</th><th></th></tr></thead><tbody>${b.comps.map((c,i)=>`<tr><td>${cell(`bl.comps.${i}.n`,c.n)}</td><td>${cell(`bl.comps.${i}.count`,c.count,'number')}</td><td>${cell(`bl.comps.${i}.med`,c.med,'number')}</td><td><button class="btn ${b.pick===i?'':'ghost'} sm" data-act="pickcomp" data-i="${i}">${b.pick===i?'Chosen':'Use'}</button></td></tr>`).join('')}</tbody></table></div><button class="btn ghost sm" data-act="addcomp" style="margin-top:10px">+ Group</button><div data-c="blmatch"></div></div>
+</div><div class="side"><div class="tile" data-c="blready"></div><div class="tile next" data-c="bllock"></div></div></div>`;
+}
+C.blstats=u=>{const s=blCalc(u);return `<div class="kpis" style="margin-top:14px"><div><span>Median</span><b>${fmt(s.med)}</b></div><div><span>Middle half</span><b>${s.p25==null?'–':fmt(s.p25,0)+'–'+fmt(s.p75,0)}</b></div><div><span>Count</span><b>${fmt(s.n,0)}</b></div></div>${s.hist?`<div class="hist" role="img" aria-label="Spread of values">${s.hist.c.map((x,i)=>`<i class="${i===s.hist.mi?'med':''}" style="height:${Math.max(2,x/Math.max(...s.hist.c)*100)}%"></i>`).join('')}</div><div class="row note" style="justify-content:space-between"><span>0</span><span>${fmt(s.hist.mx,0)}</span></div><p class="note">Using ${s.n} pasted values.</p>`:'<p class="note">Paste values to see the spread.</p>'}`};
+C.blready=u=>{const s=blCalc(u),f=s.f,Cc=2*Math.PI*68,sc=s.score??0;const row=(k,l)=>f[k]==null?`<div class="factor"><div><span>${l}</span><b>–</b></div><div class="meter"></div></div>`:`<div class="factor"><div><span>${l}</span><b>${f[k]}</b></div><div class="meter"><i class="${f[k]<75?'lo':''}" style="width:${f[k]}%"></i></div></div>`;
+  return `<span>Evaluation</span><svg width="160" height="160" viewBox="0 0 170 170" role="img" aria-label="Readiness ${s.score??'not scored'}" style="display:block;margin:6px auto"><circle cx="85" cy="85" r="68" fill="none" style="stroke:var(--card2)" stroke-width="16"/><circle cx="85" cy="85" r="68" fill="none" style="stroke:${sc>=75?'var(--pass)':'var(--act)'}" stroke-width="16" stroke-linecap="round" stroke-dasharray="${(Cc*sc/100).toFixed(1)} ${Cc.toFixed(1)}" transform="rotate(-90 85 85)"/><text x="85" y="94" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="800" font-size="36" style="fill:var(--ink)">${s.score??'–'}</text><text x="85" y="118" text-anchor="middle" font-size="13" style="fill:var(--soft)">${s.ready?'ready to lock':'out of 100'}</text></svg><div style="display:grid;gap:9px">${row('quality','Data quality')}${row('volume','Volume')}${row('comparability','Comparability')}${row('seasonality','Seasonality')}</div>`};
+C.bllock=u=>{const s=blCalc(u),L=u.bl.locked;if(L)return `<span>Locked</span><p>Version ${L.ver} holds ${fmt(L.v)} ${esc(u.kpi.u)}. Ready and Validate use it.</p>`;
+  return `<span>Lock</span><p>${s.med==null?'Add values or a median first.':`Lock ${fmt(s.med)} ${esc(u.kpi.u)} as the baseline`}</p><p class="note" style="font-weight:500;font-size:14px">Locked numbers can't be edited. A change makes a new, dated version.</p><button class="btn sm" data-act="lockbl" ${s.med==null||!canEdit()?'disabled':''}>Lock baseline</button>`};
+C.blsteps=u=>{const b=u.bl,s=blCalc(u);const st=[['KPI',`${u.kpi.n?'Set':'Missing'}`,!!u.kpi.n],['Data source',b.report?'Named':'Name the report',!!b.report],['Window',b.from&&b.to?'Set':'Pick dates',!!(b.from&&b.to)],['Values',s.med==null?'Needed':`median ${fmt(s.med)}`,s.med!=null],['Quality checks',s.f.quality==null?'Enter checks':`score ${s.f.quality}`,s.f.quality!=null],['Comparison',u.design==='prepost'?'Not needed':b.pick>=0?'Chosen':'Pick a group',u.design==='prepost'||b.pick>=0],['Lock',b.locked?`v${b.locked.ver}`:'Not yet',!!b.locked]];const now=st.findIndex(x=>!x[2]);return st.map((x,i)=>`<div class="${x[2]?'done':i===now?'now':''}"><i>${x[2]?'✓':i+1}</i><div><b>${x[0]}</b><small>${esc(x[1])}</small></div></div>`).join('')};
+C.blmatch=u=>{const s=blCalc(u);if(s.best<0)return '';const c=u.bl.comps[s.best];return `<p class="note" style="margin-top:10px">Closest match: <b>${esc(c.n||'Group '+(s.best+1))}</b> (median ${fmt(num(c.med))} vs ${fmt(s.med)})${u.bl.pick===s.best?'':' · <button class="link" data-act="pickcomp" data-i="'+s.best+'">Use it</button>'}</p>`};
+
+/* Idea Lab */
+function ideaCard(it,plat){
+  const mine=plat&&plat!=='other'&&it.plat===plat,added=ucs.some(u=>u.idea===it.id);
+  const tr=plat&&!mine?`<p class="note" style="font-size:13px">On ${esc(PSHORT[plat])}: ${esc(featureOn(it.tpl,plat))}</p>`:'';
+  return `<div class="idea ${added?'added':''}"><div class="row" style="gap:6px">${it.lens.map(l=>`<span class="tag ${l}">${LENS[l].n}</span>`).join('')}${mine?'<span class="chip" style="margin-left:auto;background:var(--card2)">Proven on '+esc(PSHORT[plat])+'</span>':''}</div><h3>${esc(it.t)}</h3><div class="who">${esc(JOURNEY.find(j=>j[0]===it.step)[1])} · ${esc(it.who)} · ${esc(PSHORT[it.plat])}</div><p>${esc(it.proof)}</p>${tr}${it.kind==='comm'?`<p class="note" style="font-size:13px;margin:0"><span class="pill ${it.status==='approved'?'ok':'mid'}">${it.status==='approved'?'Community':'Waiting for review'}</span></p>`:''}${it.orgs?`<p class="note" style="font-size:13px;margin:0">Added by ${it.orgs} team${it.orgs>1?'s':''}</p>`:''}${it.src?`<a class="src" href="${esc(it.src)}" target="_blank" rel="noopener noreferrer">Source</a>`:'<span class="note" style="font-size:13px">No public source yet</span>'}<button class="btn ${added?'ghost':''} sm" data-act="addidea" data-id="${esc(it.id)}">${added?'In your pipeline':'+ Add to pipeline'}</button></div>`;
+}
+function funnel(){
+  const rs=ucs.map(u=>({u,r:calc(u)}));
+  const c=[['Ideas',ucs.length,'var(--card2)','var(--ink)'],['Scored',rs.filter(x=>x.u.scd||x.r.prog.p[0]>0).length,'var(--line2)','var(--ink)'],['Pilot',rs.filter(x=>x.u.log.length>0).length,'var(--act)','var(--onact)'],['Live',rs.filter(x=>x.r.prog.e[0]===x.r.prog.e[1]).length,'var(--pass)','var(--onpass)']];
+  const mx=Math.max(1,c[0][1]);
+  return `<div class="funnel">${c.map(([l,v,bg,fg])=>`<div><span style="width:${Math.max(34,v/mx*100)}%;background:${bg};color:${fg}">${l}</span><b>${v}</b></div>`).join('')}</div>`;
+}
+function labView(){
+  const plat=myPlat();
+  if(!plat)return `<div class="labhead"><div><h1>Idea Lab</h1><p class="goal">First, which recruiting platform do you run? We'll tailor every idea to it.</p></div></div>
+<div class="tiles" style="margin-top:18px">${Object.entries(PSHORT).map(([k,n])=>`<button class="plat" data-act="setplat" data-p="${k}" style="container-type:inline-size;background:var(--card);border:1.5px solid var(--line2);border-radius:var(--r);padding:22px;text-align:left;color:var(--ink);min-height:120px"><b style="display:block;font:800 ${n.length>12?'clamp(13px,11cqi,22px)':'clamp(17px,4.4vw,22px)'} var(--disp)">${esc(n)}</b><span class="note">${(n=>`${n} proven idea${n===1?'':'s'}`)(IDEAS.filter(i=>i.plat===k).length)}${k==='other'?' · ideas from every vendor':''}</span></button>`).join('')}</div>`;
+  const pass=it=>(!lab.step||it.step===lab.step)&&(!lab.lens.length||it.lens.some(l=>lab.lens.includes(l)));
+  const all=allIdeas(),list=all.filter(pass).sort((a,b)=>(b.plat===plat)-(a.plat===plat));
+  const cnt=s=>all.filter(i=>i.step===s&&(!lab.lens.length||i.lens.some(l=>lab.lens.includes(l)))).length;
+  const mineN=list.filter(i=>i.plat===plat).length;
+  return `<div class="labhead"><div><h1>Idea Lab</h1><p class="goal">Proven ideas for <b style="color:var(--ink)">${esc(PSHORT[plat])}</b> first, then wins from other platforms, translated to yours. <button class="link" data-act="changeplat">Change platform</button></p></div>
+<div class="filters">${['auto','ai','int'].map(l=>`<button class="f ${l} ${lab.lens.includes(l)?'on':''}" data-act="lens" data-l="${l}" aria-pressed="${lab.lens.includes(l)}">${LENS[l].n}</button>`).join('')}</div></div>
+<div class="journey"><span class="note">The hiring journey · pick a step</span><ol>${JOURNEY.map(([k,n])=>{const c=cnt(k);return `<li class="${lab.step===k?'on':''} ${c?'has':'zero'}"><button data-act="step" data-s="${k}" aria-pressed="${lab.step===k}"><span class="n">${c}</span><span>${n}</span></button></li>`}).join('')}</ol></div>
+<div class="lab"><div><p class="note" style="margin:0 0 10px">${list.length} ideas · ${mineN} proven on ${esc(PSHORT[plat])}${lab.step||lab.lens.length?' · <button class="link" data-act="clearf">Clear filters</button>':''}</p><div class="ideas">${list.map(it=>ideaCard(it,plat)).join('')||'<p class="note">No ideas match. Clear a filter, or suggest one.</p>'}</div></div>
+<div class="side"><div class="tile"><span style="margin-bottom:10px">From idea to production</span>${funnel()}<button class="btn ink sm" data-act="scoreideas" style="margin-top:14px;width:100%">Score my ideas</button></div>
+<div class="sparks"><span class="note">Spark questions</span>${['auto','ai','int'].map(l=>`<div><i style="background:var(--${l==='auto'?'act':l==='ai'?'pass':'int'})"></i><span>${LENS[l].q}</span></div>`).join('')}</div>
+<div class="tile"><span>Have a proven win?</span><p style="margin:6px 0 10px">Share it with a public source and it can join the library.</p><button class="btn ghost sm" data-act="suggest">Suggest an idea</button></div>
+<button class="btn ghost" data-act="view" data-v="start">Start from a blank template</button></div></div>`;
+}
+function burst(text){
+  const fx=$('#fx'),C=2*Math.PI*70;
+  fx.innerHTML=`<div class="burst"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="70" fill="none" style="stroke:var(--card2)" stroke-width="16"/><circle cx="90" cy="90" r="70" fill="none" style="stroke:var(--pass)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 90 90)"><animate attributeName="stroke-dashoffset" from="${C}" to="0" dur=".8s" fill="freeze"/></circle><path d="M62 92l18 18 38-40" fill="none" style="stroke:var(--pass)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${esc(text)}</b></div>`;
+  setTimeout(()=>fx.innerHTML='',2300);
+}
+
+/* ---------- community ideas, submissions, legal ---------- */
+let comm={ideas:[],adopted:{},loaded:false};
+const STEP_TPL={attract:'redisc',apply:'apply',screen:'screen',schedule:'sched',interview:'hm',offer:'offer',onboard:'onboard',move:'mobility'};
+async function loadComm(force){
+  if(mode!=='cloud'||(comm.loaded&&!force))return;
+  try{const r=await api('GET','/ideas');comm={ideas:r.ideas||[],adopted:r.adopted||{},loaded:true};if(view==='lab')render()}catch(e){comm.loaded=true}
+}
+const allIdeas=()=>IDEAS.map(i=>({...i,kind:'lib',orgs:comm.adopted[i.id]||0})).concat(comm.ideas.filter(i=>i.status==='approved'||i.mine).map(i=>({...i,kind:'comm',tpl:STEP_TPL[i.step]||'screen'})));
+const NOTICE_IDEAS='Ideas summarize public, linked sources. Figures are as each source reported them and are not verified by PROVES. No vendor named here endorses or is affiliated with this tool.';
+function suggestForm(){
+  const p=myPlat()||'other';
+  return `<div class="card" id="suggest"><h3>Suggest an idea <span class="note">reviewed by maintainers before anyone else sees it</span></h3>
+<div class="grid">${`<label for="sg-t">Idea<input id="sg-t" maxlength="120" placeholder="e.g. Text reminders before interviews"></label>`}
+<label for="sg-step">Hiring step<select id="sg-step">${JOURNEY.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
+<label for="sg-plat">Platform<select id="sg-plat">${Object.entries(PSHORT).map(([k,n])=>`<option value="${k}" ${k===p?'selected':''}>${n}</option>`).join('')}</select></label>
+<label for="sg-ind">Industry <span class="note">optional</span><input id="sg-ind" maxlength="60" placeholder="e.g. Retail"></label></div>
+<div class="row" style="margin:12px 0">${['auto','ai','int'].map(l=>`<label for="sg-${l}" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="sg-${l}">${LENS[l].n}</label>`).join('')}</div>
+<label for="sg-proof">Result<textarea id="sg-proof" maxlength="400" placeholder="What changed, with numbers if you have them"></textarea></label>
+<div class="grid" style="margin-top:12px"><label for="sg-src">Public source link <span class="note">optional, https</span><input id="sg-src" type="url" placeholder="https://"></label>
+<label for="sg-co">Company name <span class="note">only if the source names it</span><input id="sg-co" maxlength="80"></label></div>
+<label for="sg-named" style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin-top:10px"><input type="checkbox" id="sg-named">The public source above names this company, so it may be shown.</label>
+<div class="ev" style="margin-top:14px"><b>Privacy:</b> without a public source that names the company, the idea is shown only as “a retail employer on Workday”. Other customers never see your organization, name or email.</div>
+<ul class="checks" style="margin-top:12px">
+<li><label for="sg-c1"><input type="checkbox" id="sg-c1">This is public information, or mine to share, with no confidential business information.</label></li>
+<li><label for="sg-c2"><input type="checkbox" id="sg-c2">It contains no personal data about candidates or employees.</label></li>
+<li><label for="sg-c3"><input type="checkbox" id="sg-c3">The project may publish it under its open-source license, edit it, or remove it.</label></li></ul>
+<div class="row" style="margin-top:12px"><button class="btn" data-act="sendidea">Submit for review</button><button class="btn ghost" data-act="closesuggest">Cancel</button></div></div>`;
+}
+function reviewList(){
+  const pend=comm.ideas.filter(i=>i.status==='new');
+  if(!me?.admin||!pend.length)return '';
+  return `<div class="card"><h3>Submissions to review <span class="note">${pend.length} waiting · submitter details are visible to maintainers only</span></h3>${pend.map(i=>`<div class="item" style="margin-bottom:10px"><div class="row" style="gap:6px">${i.lens.map(l=>`<span class="tag ${l}">${LENS[l].n}</span>`).join('')}<span class="note">${esc(i.email||'')}</span></div><b>${esc(i.t)}</b><span class="note">Shown as: ${esc(i.who)}${i.src?` · <a href="${esc(i.src)}" target="_blank" rel="noopener">source</a>`:' · no source'}</span><p style="margin:0">${esc(i.proof)}</p><div class="row"><button class="btn sm" data-act="reviewidea" data-id="${esc(i.id)}" data-s="approved">Approve</button><button class="btn ghost sm" data-act="reviewidea" data-id="${esc(i.id)}" data-s="declined">Decline</button></div></div>`).join('')}</div>`;
+}
+function legalView(){
+  return `<div class="labhead"><div><h1>Legal and disclosures</h1><p class="goal">Plain-language terms for using PROVES. Last updated 18 December 2026.</p></div></div>
+<div class="card"><h3>Open-source software, provided as is</h3><p>PROVES is free, open-source software under the Apache License 2.0. It is provided “as is”, without warranties or conditions of any kind, and the authors and contributors are not liable for any damages from its use. See the license for the full terms.</p></div>
+<div class="card"><h3>Not legal, financial or employment advice</h3><p>The playbook, compliance notes, fairness checks and value model are general information to help structure your own work. They are not legal, financial, tax or employment advice. Regulatory notes reflect public sources as of December 2026 and may change. The four-fifths check is a screening heuristic, not a legal determination of adverse impact. Consult qualified counsel before relying on any of it for hiring decisions.</p></div>
+<div class="card"><h3>Ideas, results and sources</h3><p>Ideas in the library summarize publicly available information, such as vendor customer stories, analyst and press coverage, and surveys, and link to each source. Figures are reported as each source published them. PROVES has not verified them, and they are not a promise of results. Your outcomes depend on your data, processes and people.</p></div>
+<div class="card"><h3>No affiliation or endorsement</h3><p>Avature, Workday, SAP, SuccessFactors, SmartRecruiters, HiredScore, Paradox, Joule, Phenom, Eightfold, Ashby, BrightHire, Greenhouse, LinkedIn, Docusign, Zoom and other product and company names are trademarks of their respective owners. They are used only to identify products and published results. PROVES is not affiliated with, sponsored by, or endorsed by any of these companies.</p></div>
+<div class="card"><h3>Community submissions</h3><ul><li>Submit only public information, or information you have the right to share.</li><li>Do not submit confidential business information or personal data about candidates or employees.</li><li>A company is named only when a public source that names it is linked. Otherwise ideas are anonymized, for example “a retail employer on Workday”.</li><li>Other customers never see the submitting organization, user or email. Maintainers see them only to review submissions.</li><li>By submitting, you allow the project to publish the idea under its open-source license, and to edit, decline or remove it.</li><li>To report a problem with any idea, including a request to remove a name, use Feedback or the project's issue tracker.</li></ul></div>
+<div class="card"><h3>Privacy and data</h3><ul><li>Hosted copies store your email address, organization name, use cases, feedback and anonymous usage counts, in the operator's AWS account.</li><li>Do not enter personal data about candidates or employees. PROVES is designed for aggregate pilot metrics only.</li><li>Usage counts are used to share running costs at cost and to improve the product.</li><li>Ask the operator of your copy to export or delete your data.</li><li>The demo version keeps everything in your own browser and sends nothing to a server.</li></ul></div>
+<div class="card"><h3>Who runs each copy</h3><p>Anyone may deploy PROVES. Each operator is responsible for its own copy: its terms, privacy notice, security, data retention and compliance with the laws that apply to it, including employment and AI regulations where its users hire. Cost sharing is a pass-through of actual AWS costs arranged by each operator.</p></div>`;
+}
+
+/* ---------- render ---------- */
+function orgBox(){
+  const el=$('#org');
+  if(mode==='cloud'){el.innerHTML=`${me.orgs.length?`<label for="orgsel" class="lbl">Organization<select id="orgsel">${me.orgs.map(o=>`<option value="${esc(o.id)}" ${o.id===org?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label><span class="lbl">Role: ${esc(role())}</span>`:''}<span class="lbl">${esc(me.email||'')} · <a href="#" data-act="signout">Sign out</a></span>`}
+  else if(mode==='local')el.innerHTML=`<span class="lbl">Saved in this browser only.${CFG?' <a href="#" data-act="signin">Sign in</a> to work with your team.':''}</span>`;
+  else el.innerHTML='';
+}
+function orbits(){
+  $('#list').innerHTML=ucs.map(x=>{const r=calc(x),[d,t]=totals(r),p=Math.round(d/t*100);return `<li><button class="orb ${x.id===cur&&WS_VIEWS.includes(view)?'on':''}" data-act="open" data-id="${esc(x.id)}">${miniRing(p,r.dec[1]==='ok'?'var(--pass)':'var(--act)')}<span><b>${esc(x.name)}</b><small>${esc(PSHORT[x.plat])} · ${p}%</small></span></button></li>`}).join('');
+}
+function signinView(){
+  return `<div class="labhead"><div><h1>Recruiting AI, measured.</h1><p class="goal">From idea to production, with proof at every stage.</p></div></div>
+<div class="tiles" style="margin-top:18px"><div><b>6</b><span>stages</span></div><div><b>${IDEAS.length}</b><span>proven ideas</span></div><div><b>3</b><span>lenses: automation, AI, integration</span></div><div><b>$0</b><span>markup</span></div></div>
+<div class="row" style="margin:24px 0"><button class="btn" data-act="signin" ${CFG?'':'disabled'}>Sign in or create an account</button><button class="btn ghost" data-act="local">Try it without an account</button></div>
+<div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.goal)}</small></div>`).join('')}</div>`;
+}
+function render(){
+  const u=U();
+  if(STAGE_VIEWS.includes(view))lastStage=view;
+  if(WS_VIEWS.includes(view)&&!u)view='lab';
+  document.body.dataset.view=view;document.body.dataset.mode=mode;
+  orgBox();orbits();
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(b.dataset.v==='ws'&&WS_VIEWS.includes(view))));
+  const m=$('#main');
+  if(view==='signin'){m.innerHTML=signinView();return}
+  if(view==='legal'){m.innerHTML=legalView();return}
+  if(view==='team'){teamView(m);return}
+  if(view==='usage'){usageView(m);return}
+  if(view==='feedback'){feedbackView(m);return}
+  if(view==='portfolio'){m.innerHTML=portfolio();return}
+  if(view==='start'){m.innerHTML=startView();return}
+  if(view==='lab'){m.innerHTML=(lab.suggest?suggestForm():'')+reviewList()+labView()+`<p class="note" style="margin-top:18px">${NOTICE_IDEAS} <a href="#" data-act="view" data-v="legal">Disclosures</a></p>`;loadComm();return}
+  ensure(u);
+  let body;
+  if(view==='bd')body=bdPanel(u);
+  else if(view==='bl')body=blPanel(u);
+  else if(view==='scorecard')body=scorecard(u);
+  else{const s=ST.find(x=>x.k===view)||ST[0],i=ST.indexOf(s);
+    const del=canEdit()?`<button class="btn ghost sm" data-act="del">${armed===u.id?'Click again to delete':'Delete use case'}</button>`:'';
+    body=`<div class="stagehead"><b class="L">${s.n[0]}</b><div><h2>${s.n}</h2><p class="goal">${esc(s.goal)}</p></div></div><div class="meta"><span class="note">Stage ${i+1} of 6 · ${esc(s.w)}</span>${del}</div>${u.sample?'<p class="sample">Worked example with sample numbers.</p>':''}${P[s.k](u)}<div class="row navrow"><button class="btn ghost" data-act="prev" ${i===0?'hidden':''}>← ${i?ST[i-1].n:''}</button><button class="btn" data-act="next">${s.k==='s'?'See the scorecard →':ST[i+1].n+' →'}</button></div>`}
+  m.innerHTML=`<div data-c="hero"></div><div class="panel">${body}</div>`;
+  outs();
+  if(!canEdit())m.querySelectorAll('.panel [data-k],[data-act=addrow],[data-act=delrow],[data-act=additem],[data-act=delitem],[data-act=addstep],[data-act=delstep]').forEach(e=>e.disabled=true);
+  if(u.bl.locked&&view==='bl')m.querySelectorAll('.blf [data-k],.blf [data-act]').forEach(e=>e.disabled=true);
+}
+function outs(){
+  const u=U();if(!u)return;ensure(u);const r=calc(u);
+  document.querySelectorAll('[data-c]').forEach(el=>{const k=el.dataset.c;
+    if(k.startsWith('sv_')){el.textContent=u.sc[k.slice(3)];return}
+    if(C[k])el.innerHTML=C[k](u,r)});
+  orbits();drawChart();
+}
+
+/* ---------- events ---------- */
+function setPath(o,p,v){const k=p.split('.');let x=o;for(let i=0;i<k.length-1;i++){if(x[k[i]]==null)x[k[i]]=/^\d+$/.test(k[i+1])?[]:{};x=x[k[i]]}x[k[k.length-1]]=v}
+const toPanel=()=>{const p=document.querySelector('.panel');if(p)p.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
+$('#main').addEventListener('input',e=>{
+  const el=e.target,p=el.dataset.k;const u=U();if(!p||!u)return;
+  if(mode==='cloud'&&!canEdit())return;
+  let v=el.type==='checkbox'?(el.checked?1:0):el.type==='number'?(el.value===''?'':+el.value):el.type==='range'?+el.value:el.value;
+  const before=calc(u).prog;
+  setPath(u,p,v);
+  if(p.startsWith('sc.'))u.scd=1;
+  if(p.startsWith('gates.')){const k=p.split('.')[1],a=calc(u).prog[k];if(a[0]===a[1]&&before[k][0]<before[k][1]){const i=ST.findIndex(s=>s.k===k);burst(i<5?`${ST[i].n} complete`:'Fully proven')}}
+  if(p==='tpl'){const t=tplOf(u);u.kpi={n:t.kpi[0],u:t.kpi[1],dir:t.kpi[2],base:t.kpi[3],target:t.kpi[4],thr:t.kpi[5]};u.guards=t.g.map(g=>({n:g[0],u:g[1],dir:g[2],base:g[3],limit:g[4],res:''}));u.roi.h=t.h;u.roi.dd=t.dd;u.bd=bdFrom(t.id);save(u);render();return}
+  if(p==='plat'||p==='design'){save(u);render();return}
+  save(u);outs();
+});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;const u=U();
+  if(b.tagName==='A'||b.tagName==='a')e.preventDefault();
+  if(a!=='del')armed=null;
+  const fresh=()=>{save(u);render()};
+  if(a==='stage'){view=b.dataset.s||lastStage;render();toPanel()}
+  else if(a==='ws'){view=b.dataset.v==='ws'?lastStage:b.dataset.v;render();toPanel()}
+  else if(a==='view'){view=b.dataset.v;render();scrollTo({top:0})}
+  else if(a==='open'){cur=b.dataset.id;if(!WS_VIEWS.includes(view))view='p';render();scrollTo({top:0})}
+  else if(a==='new'){const t=T.find(x=>x.id===b.dataset.t);add(fromTpl(t,$('#newplat')?.value||myPlat()||'workday'))}
+  else if(a==='example'){add(example())}
+  else if(a==='next'){const i=ST.findIndex(s=>s.k===view);view=i<5?ST[i+1].k:'scorecard';render();toPanel()}
+  else if(a==='prev'){const i=ST.findIndex(s=>s.k===view);view=ST[Math.max(0,i-1)].k;render();toPanel()}
+  else if(a==='addrow'&&u){(u[b.dataset.l]=u[b.dataset.l]||[]).push(ROWS[b.dataset.l]());fresh()}
+  else if(a==='delrow'&&u){u[b.dataset.l].splice(+b.dataset.i,1);fresh()}
+  else if(a==='additem'&&u){u.bd.items.push([b.dataset.l,'','','S',1]);fresh()}
+  else if(a==='delitem'&&u){u.bd.items.splice(+b.dataset.i,1);fresh()}
+  else if(a==='addstep'&&u){u.bd.steps.push(['','']);fresh()}
+  else if(a==='delstep'&&u){u.bd.steps.splice(+b.dataset.i,1);fresh()}
+  else if(a==='addcomp'&&u){u.bl.comps.push({n:'',count:'',med:''});fresh()}
+  else if(a==='pickcomp'&&u){u.bl.pick=+b.dataset.i;fresh()}
+  else if(a==='lockbl'&&u){const s=blCalc(u);if(s.med==null)return;const ver=u.bl.versions.length+1,v=Math.round(s.med*10)/10;u.bl.locked={v,at:today(),ver,n:s.n||null,src:u.bl.report||u.bl.src};u.bl.versions.push(u.bl.locked);u.kpi.base=v;fresh();burst('Baseline locked')}
+  else if(a==='unlock'&&u){u.bl.locked=null;fresh();toast(`Make your changes, then lock version ${u.bl.versions.length+1}.`)}
+  else if(a==='del'&&u){if(armed===u.id){armed=null;remove(u)}else{armed=u.id;b.textContent='Click again to delete'}}
+  else if(a==='copyhyp'||a==='copymd'){const txt=a==='copymd'?md(u):(document.querySelector('.hyp')?.textContent||'');try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch(err){b.textContent='Select the text to copy'}}
+  else if(a==='dl'&&u){const url=URL.createObjectURL(new Blob([md(u)],{type:'text/markdown'}));const x=document.createElement('a');x.href=url;x.download=(u.name.replace(/[^\w\- ]+/g,'').trim()||'scorecard')+'.md';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  /* Idea Lab */
+  else if(a==='setplat'){LS.set('proves:plat',b.dataset.p);render()}
+  else if(a==='changeplat'){LS.del('proves:plat');render()}
+  else if(a==='lens'){const l=b.dataset.l;lab.lens=lab.lens.includes(l)?lab.lens.filter(x=>x!==l):lab.lens.concat(l);render()}
+  else if(a==='step'){lab.step=lab.step===b.dataset.s?'':b.dataset.s;render()}
+  else if(a==='clearf'){lab.lens=[];lab.step='';render()}
+  else if(a==='addidea'){
+    const it=allIdeas().find(x=>x.id===b.dataset.id);if(!it)return;
+    const ex=ucs.find(x=>x.idea===it.id);if(ex){cur=ex.id;view='bd';render();return}
+    const mp=myPlat(),plat=mp&&mp!=='other'?mp:(it.plat!=='other'?it.plat:'workday');
+    const t=T.find(x=>x.id===it.tpl)||T[0],nu=fromTpl(t,plat);
+    nu.name=it.t;nu.idea=it.id;nu.problem=`Inspired by ${it.who}: ${it.proof}`;
+    add(nu,'bd');toast('Added. Break it down next.');
+    if(mode==='cloud'&&org)api('POST',`/ideas/${encodeURIComponent(it.id)}/adopt`,{orgId:org}).then(()=>loadComm(true)).catch(()=>{});
+  }
+  else if(a==='scoreideas'){const x=ucs.find(v=>!v.scd&&calc(v).prog.p[0]===0);if(x){cur=x.id;view='p';render();toPanel()}else toast(ucs.length?'Every idea is scored.':'Add an idea first.')}
+  else if(a==='suggest'){lab.suggest=true;render();$('#suggest')?.scrollIntoView({block:'start'})}
+  else if(a==='closesuggest'){lab.suggest=false;render()}
+  else if(a==='sendidea'){
+    if(mode!=='cloud'){toast('Sign in to share ideas with the community.');return}
+    const g=i=>$('#'+i),lens=['auto','ai','int'].filter(l=>g('sg-'+l).checked);
+    if(!g('sg-c1').checked||!g('sg-c2').checked||!g('sg-c3').checked){toast('Please confirm all three statements.');return}
+    if(!g('sg-t').value.trim()||!g('sg-proof').value.trim()){toast('Add the idea and its result.');return}
+    if(!lens.length){toast('Pick Automation, AI or Integration.');return}
+    b.disabled=true;
+    try{await api('POST','/ideas',{t:g('sg-t').value,step:g('sg-step').value,plat:g('sg-plat').value,industry:g('sg-ind').value,lens,proof:g('sg-proof').value,src:g('sg-src').value.trim(),company:g('sg-co').value,named:g('sg-named').checked,orgId:org});lab.suggest=false;toast('Thanks. Maintainers will review it before it is shared.');await loadComm(true);render()}
+    catch(err){toast(err.message);b.disabled=false}
+  }
+  else if(a==='reviewidea'){try{await api('PATCH',`/ideas/${b.dataset.id}`,{status:b.dataset.s});await loadComm(true);render()}catch(err){toast(err.message)}}
+  /* account */
+  else if(a==='signin'){signIn()}
+  else if(a==='signout'){signOut()}
+  else if(a==='local'){enterLocal()}
+  else if(a==='createorg'){const n=$('#neworg').value.trim();if(!n){toast('Give the organization a name.');return}b.disabled=true;try{const o=await api('POST','/orgs',{name:n});me=await api('GET','/me');org=o.id;toast(`${o.name} is ready.`);await loadOrg()}catch(err){toast(err.message);b.disabled=false}}
+  else if(a==='invite'){try{const r=await api('POST',`/orgs/${org}/invites`,{email:$('#invemail').value,role:$('#invrole').value});const link=`${back()}?invite=${encodeURIComponent(r.code)}`;$('#invout').innerHTML=`<p class="note">Share this link. It works once and expires ${esc(r.expires.slice(0,10))}.</p><div class="row"><input id="invlink" readonly value="${esc(link)}" style="flex:1"><button class="btn sm" data-act="copylink">Copy</button></div>`}catch(err){toast(err.message)}}
+  else if(a==='copylink'){try{await navigator.clipboard.writeText($('#invlink').value);b.textContent='Copied'}catch(err){$('#invlink').select()}}
+  else if(a==='rmmember'){if(b.dataset.armed){try{await api('DELETE',`/orgs/${org}/members/${b.dataset.sub}`);render()}catch(err){toast(err.message)}}else{b.dataset.armed=1;b.textContent='Click again to remove'}}
+  else if(a==='sendfb'){const text=$('#fbtext').value.trim();if(!text){toast('Write a few words first.');return}b.disabled=true;try{await api('POST','/feedback',{kind:$('#fbkind').value,text,context:$('#fbctx').value,orgId:org});toast('Thanks. Your feedback is with the maintainers.');render()}catch(err){toast(err.message);b.disabled=false}}
+  else if(a==='vote'){try{await api('POST',`/feedback/${b.dataset.id}/vote`);render()}catch(err){toast(err.message)}}
+  else if(a==='triage'){const id=b.dataset.id;try{await api('PATCH',`/feedback/${id}`,{status:$('#st-'+id).value,response:$('#rs-'+id).value,public:$('#pb-'+id).checked});toast('Saved.')}catch(err){toast(err.message)}}
+});
+document.addEventListener('change',async e=>{if(e.target.id==='orgsel'){org=e.target.value;comm.loaded=false;try{await loadOrg()}catch(err){toast(err.message)}}});
+
+/* ---------- boot ---------- */
+function enterLocal(){mode='local';LS.set('proves:local',1);ucs=(LS.get('proves:ucs')||[]).map(ensure);cur=ucs[0]?.id||null;view=cur?'p':'lab';setStatus(CFG?'Saved in this browser only.':'Demo: your work stays in this browser.');render()}
+async function loadOrg(){
+  LS.set('proves:org',org);
+  ucs=(await api('GET',`/orgs/${org}/usecases`)).map(ensure).sort((a,b)=>(a.created||0)-(b.created||0));
+  cur=ucs.some(x=>x.id===cur)?cur:ucs[0]?.id||null;view=cur?'p':'lab';
+  setStatus(canEdit()?'Changes save to your organization as you type.':'You have view-only access.');render();
+}
+async function enterCloud(){
+  mode='cloud';
+  try{me=await api('GET','/me')}catch(e){mode='signedout';view='signin';render();return}
+  const code=sessionStorage.getItem('invite');
+  if(code){sessionStorage.removeItem('invite');try{const o=await api('POST',`/invites/${encodeURIComponent(code)}/accept`,{});me=await api('GET','/me');org=o.id;toast(`You joined ${o.name}.`)}catch(e){toast('Invite: '+e.message)}}
+  org=org||LS.get('proves:org');
+  if(!me.orgs.some(o=>o.id===org))org=me.orgs[0]?.id||null;
+  if(!org){ucs=[];cur=null;view='team';render();return}
+  await loadOrg();
+}
+async function boot(){
+  try{const r=await fetch('config.json',{cache:'no-store'});if(r.ok)CFG=await r.json()}catch(e){}
+  try{const r=await fetch('version.json',{cache:'no-store'});if(r.ok){const v=await r.json();$('#ver').textContent=`Version ${String(v.sha||'').slice(0,7)}${v.built?' · built '+v.built.slice(0,10):''}`;if(v.liveUrl&&!CFG){const a=$('#live');a.href=v.liveUrl;a.hidden=false}}}catch(e){}
+  if(CFG?.repoUrl){const a=$('#repo');a.href=CFG.repoUrl;a.hidden=false}
+  if(!CFG)$('#demo').hidden=false;
+  const q=new URLSearchParams(location.search);
+  if(q.get('invite'))sessionStorage.setItem('invite',q.get('invite'));
+  if(q.get('code')&&CFG){
+    const p=JSON.parse(sessionStorage.getItem('pkce')||'{}');sessionStorage.removeItem('pkce');
+    if(p.st===q.get('state')){try{tok=await tokenReq({grant_type:'authorization_code',code:q.get('code'),redirect_uri:back(),code_verifier:p.v});LS.set('proves:tok',tok)}catch(e){toast(e.message)}}
+  }else tok=LS.get('proves:tok');
+  if(location.search)history.replaceState(null,'',location.pathname);
+  if(!CFG){enterLocal();return}
+  if(tok){await enterCloud();return}
+  if(sessionStorage.getItem('invite')){mode='signedout';view='signin';render();toast('Sign in to accept your invite.');return}
+  if(LS.get('proves:local')){enterLocal();return}
+  mode='signedout';view='signin';render();
+}
+setInterval(poll,30000);
+document.addEventListener('visibilitychange',poll);
+boot();
+}

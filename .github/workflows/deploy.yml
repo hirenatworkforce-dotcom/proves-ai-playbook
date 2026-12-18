@@ -1,0 +1,91 @@
+name: Deploy
+# One push to main ships the same build to both places:
+#   1. GitHub Pages: a public demo that runs in local mode (data stays in each visitor's browser)
+#   2. Your AWS account: the team app, if the AWS_DEPLOY_ROLE repository variable is set
+# Both get the same web/version.json, so the footer shows which commit is live.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: API tests
+        working-directory: api
+        run: npm ci && npm test
+      - name: Check the web app parses
+        run: node --check web/app.js && node --check web/data.js
+
+  aws:
+    needs: test
+    if: vars.AWS_DEPLOY_ROLE != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write   # lets GitHub mint the short-lived OIDC token; no AWS keys are stored
+      contents: read
+    outputs:
+      site: ${{ steps.out.outputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Stamp the version
+        run: |
+          printf '{"sha":"%s","ref":"%s","built":"%s","liveUrl":"%s"}\n' \
+            "$GITHUB_SHA" "$GITHUB_REF_NAME" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${{ vars.LIVE_URL }}" > web/version.json
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - name: Deploy
+        run: |
+          cd api && npm ci && cd ../infra && npm ci
+          npx cdk deploy Proves --require-approval never --outputs-file out.json \
+            -c repoUrl="${{ github.server_url }}/${{ github.repository }}" \
+            ${{ vars.CDK_EXTRA_CONTEXT }}
+      - id: out
+        working-directory: infra
+        run: echo "site=$(node -e "const o=require('./out.json');console.log(Object.values(o)[0].SiteUrl||'')")" >> "$GITHUB_OUTPUT"
+
+  pages:
+    needs: [test, aws]
+    if: always() && needs.test.result == 'success' && (needs.aws.result == 'success' || needs.aws.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the demo
+        env:
+          LIVE: ${{ needs.aws.outputs.site || vars.LIVE_URL }}
+        run: |
+          mkdir -p _site && cp -r web/. _site/
+          # no config.json here, so the demo runs in local mode
+          rm -f _site/config.json
+          printf '{"sha":"%s","ref":"%s","built":"%s","liveUrl":"%s"}\n' \
+            "$GITHUB_SHA" "$GITHUB_REF_NAME" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$LIVE" > _site/version.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: dep
+        uses: actions/deploy-pages@v4

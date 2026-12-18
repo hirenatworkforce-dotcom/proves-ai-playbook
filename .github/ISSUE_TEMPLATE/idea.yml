@@ -1,0 +1,19 @@
+name: Idea or use case
+description: Suggest a feature, template or measurement improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+  - type: input
+    id: evidence
+    attributes:
+      label: Evidence or source (for new templates or benchmarks)
+      description: A public, linkable result. Unsourced numbers can't be added.

@@ -1,0 +1,10 @@
+{
+  "app": "node bin/proves.mjs",
+  "context": {
+    "costShare": "true",
+    "costMode": "tag",
+    "backups": "false",
+    "rateLimit": 25,
+    "burstLimit": 50
+  }
+}
