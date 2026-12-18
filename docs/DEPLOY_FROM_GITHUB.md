@@ -49,9 +49,11 @@ These are variables, not secrets: the role ARN isn't sensitive on its own, becau
 
 **Settings → Pages → Build and deployment → Source: GitHub Actions.**
 
-### 4. Protect production (recommended)
+### 4. Protect main (recommended)
 
-**Settings → Environments → production.** Add yourself as a required reviewer if you want to approve each AWS deploy. Pages deploys go ahead without waiting.
+**Settings → Branches → Add rule for `main`:** require a pull request before merging. Only `main` can deploy to AWS, so this makes every AWS change go through review.
+
+(The workflow deliberately doesn't use a GitHub environment for the AWS job: an environment changes the identity GitHub presents to AWS, and the deploy role trusts only the `main` branch.)
 
 ## Day to day
 

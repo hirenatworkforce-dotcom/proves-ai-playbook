@@ -33,7 +33,8 @@ jobs:
     needs: test
     if: vars.AWS_DEPLOY_ROLE != ''
     runs-on: ubuntu-latest
-    environment: production
+    # No 'environment:' here: AWS trusts only tokens for the main branch
+    # (sub = repo:<owner>/<repo>:ref:refs/heads/main). An environment changes that claim.
     permissions:
       id-token: write   # lets GitHub mint the short-lived OIDC token; no AWS keys are stored
       contents: read
