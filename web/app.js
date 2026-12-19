@@ -113,7 +113,7 @@ async function signIn(){
   const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
   location.href=`${AUTH()}/oauth2/authorize?`+new URLSearchParams({response_type:'code',client_id:CFG.clientId,redirect_uri:back(),scope:'openid email profile',code_challenge_method:'S256',code_challenge:ch,state:st});
 }
-function signOut(){LS.del('proves:tok');LS.del('proves:org');location.href=`${AUTH()}/logout?`+new URLSearchParams({client_id:CFG.clientId,logout_uri:back()})}
+function signOut(){LS.del('proves:tok');LS.del('proves:org');LS.del('proves:local');location.href=`${AUTH()}/logout?`+new URLSearchParams({client_id:CFG.clientId,logout_uri:back()})}
 async function tokenReq(p){
   const r=await fetch(`${AUTH()}/oauth2/token`,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:CFG.clientId,...p})});
   if(!r.ok)throw new Error('Sign-in failed');const j=await r.json();
@@ -559,10 +559,16 @@ ${CFG?.repoUrl?`<div class="card"><h3>Open source on GitHub</h3><p>Anyone can re
 }
 
 /* ---------- render ---------- */
+function acctBox(){
+  const el=$('#acct');if(!el)return;
+  if(mode==='cloud')el.innerHTML=`<span class="who" title="${esc(me?.email||'')}">${esc(me?.email||'')}</span><button data-act="signout">Sign out</button>`;
+  else if(mode==='local'&&CFG)el.innerHTML=`<button data-act="signin">Sign in</button><button data-act="welcome">Welcome page</button>`;
+  else el.innerHTML='';
+}
 function orgBox(){
   const el=$('#org');
   if(mode==='cloud'){el.innerHTML=`${me.orgs.length?`<label for="orgsel" class="lbl">Organization<select id="orgsel">${me.orgs.map(o=>`<option value="${esc(o.id)}" ${o.id===org?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label><span class="lbl">Role: ${esc(role())}</span>`:''}<span class="lbl">${esc(me.email||'')} · <a href="#" data-act="signout">Sign out</a></span>`}
-  else if(mode==='local')el.innerHTML=`<span class="lbl">Saved in this browser only.${CFG?' <a href="#" data-act="signin">Sign in</a> to work with your team.':''}</span>`;
+  else if(mode==='local')el.innerHTML=`<span class="lbl">Saved in this browser only.${CFG?' <a href="#" data-act="signin">Sign in</a> to work with your team, or go <a href="#" data-act="welcome">back to welcome</a>.':''}</span>`;
   else el.innerHTML='';
 }
 function orbits(){
@@ -579,7 +585,7 @@ function render(){
   if(STAGE_VIEWS.includes(view))lastStage=view;
   if(WS_VIEWS.includes(view)&&!u)view='lab';
   document.body.dataset.view=view;document.body.dataset.mode=mode;
-  orgBox();orbits();
+  orgBox();acctBox();orbits();
   document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(b.dataset.v==='ws'&&WS_VIEWS.includes(view))));
   const m=$('#main');
   if(view==='signin'){m.innerHTML=signinView();return}
@@ -684,6 +690,7 @@ document.addEventListener('click',async e=>{
   /* account */
   else if(a==='signin'){signIn()}
   else if(a==='signout'){signOut()}
+  else if(a==='welcome'){LS.del('proves:local');mode='signedout';ucs=[];cur=null;view='signin';render();scrollTo({top:0})}
   else if(a==='local'){enterLocal()}
   else if(a==='createorg'){const n=$('#neworg').value.trim();if(!n){toast('Give the organization a name.');return}b.disabled=true;try{const o=await api('POST','/orgs',{name:n});me=await api('GET','/me');org=o.id;toast(`${o.name} is ready.`);await loadOrg()}catch(err){toast(err.message);b.disabled=false}}
   else if(a==='invite'){try{const r=await api('POST',`/orgs/${org}/invites`,{email:$('#invemail').value,role:$('#invrole').value});const link=`${back()}?invite=${encodeURIComponent(r.code)}`;$('#invout').innerHTML=`<p class="note">Share this link. It works once and expires ${esc(r.expires.slice(0,10))}.</p><div class="row"><input id="invlink" readonly value="${esc(link)}" style="flex:1"><button class="btn sm" data-act="copylink">Copy</button></div>`}catch(err){toast(err.message)}}
@@ -706,6 +713,7 @@ async function loadOrg(){
 async function enterCloud(){
   mode='cloud';
   try{me=await api('GET','/me')}catch(e){mode='signedout';view='signin';render();return}
+  LS.del('proves:local');
   const code=sessionStorage.getItem('invite');
   if(code){sessionStorage.removeItem('invite');try{const o=await api('POST',`/invites/${encodeURIComponent(code)}/accept`,{});me=await api('GET','/me');org=o.id;toast(`You joined ${o.name}.`)}catch(e){toast('Invite: '+e.message)}}
   org=org||LS.get('proves:org');
