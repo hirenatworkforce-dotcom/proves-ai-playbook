@@ -9,7 +9,7 @@ import {
   aws_cloudfront_origins as origins, aws_events as events,
   aws_events_targets as targets, aws_budgets as budgets,
   aws_apigatewayv2 as apigw, aws_apigatewayv2_integrations as integ,
-  aws_apigatewayv2_authorizers as authz,
+  aws_apigatewayv2_authorizers as authz, aws_certificatemanager as acm,
 } from 'aws-cdk-lib';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -60,7 +60,19 @@ export class ProvesStack extends Stack {
     const stage = httpApi.defaultStage.node.defaultChild;
     stage.defaultRouteSettings = { throttlingBurstLimit: Number(ctx('burstLimit', 50)), throttlingRateLimit: Number(ctx('rateLimit', 25)) };
 
+    // Optional custom domain: -c domainName=example.com -c certificateArn=<ACM certificate in us-east-1>
+    const domainName = ctx('domainName', '');
+    const certArn = ctx('certificateArn', '');
+    if (Boolean(domainName) !== Boolean(certArn)) throw new Error('Set both domainName and certificateArn, or neither');
+    if (certArn && !/^arn:aws[\w-]*:acm:us-east-1:\d{12}:certificate\/[\w-]+$/.test(certArn)) throw new Error('certificateArn must be an ACM certificate in us-east-1 (CloudFront requires it)');
+    const custom = domainName ? {
+      domainNames: [domainName],
+      certificate: acm.Certificate.fromCertificateArn(this, 'Cert', certArn),
+      minimumProtocolVersion: cf.SecurityPolicyProtocol.TLS_V1_2_2021,
+    } : {};
+
     const dist = new cf.Distribution(this, 'Cdn', {
+      ...custom,
       defaultRootObject: 'index.html',
       priceClass: cf.PriceClass.PRICE_CLASS_100,
       defaultBehavior: {
@@ -78,7 +90,10 @@ export class ProvesStack extends Stack {
         },
       },
     });
-    const siteUrl = `https://${dist.distributionDomainName}`;
+    const cdnUrl = `https://${dist.distributionDomainName}`;
+    const siteUrl = domainName ? `https://${domainName}` : cdnUrl;
+    // Both addresses can sign in, so the CloudFront link keeps working after a domain is added.
+    const appUrls = [...new Set([`${siteUrl}/`, `${cdnUrl}/`])];
 
     // Auth: Cognito Lite plan, email sign-up, hosted sign-in page, PKCE client.
     const pool = new cognito.UserPool(this, 'Users', {
@@ -101,7 +116,7 @@ export class ProvesStack extends Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`${siteUrl}/`, ...extra], logoutUrls: [`${siteUrl}/`, ...extra],
+        callbackUrls: [...appUrls, ...extra], logoutUrls: [...appUrls, ...extra],
       },
       idTokenValidity: Duration.hours(1), refreshTokenValidity: Duration.days(30),
       preventUserExistenceErrors: true,
