@@ -491,6 +491,77 @@ function funnel(){
   const mx=Math.max(1,c[0][1]);
   return `<div class="funnel">${c.map(([l,v,bg,fg])=>`<div><span style="width:${Math.max(34,v/mx*100)}%;background:${bg};color:${fg}">${l}</span><b>${v}</b></div>`).join('')}</div>`;
 }
+/* ---------- Pressure-test an idea: rules-based, runs in the browser, nothing is sent anywhere ---------- */
+const PT={
+  auto:['send','remind','reminder','notify','notification','route','assign','schedul','book','rebook','reschedul','trigger','when','automat','workflow','follow up','follow-up','chase','nudge','move to','stage','approv','escalat','template','bulk','knockout','checklist','e-sign','esign','sign','invite','text','sms','email','status','deadline','expire'],
+  ai:['rank','match','score','grade','summar','draft','write','writing','generat','answer','chatbot','chat','predict','recommend','detect','assess','evaluat','understand','pars','extract','classif','sentiment','analy','insight','personali','conversational','agent','fit','shortlist','screen','transcri','translat','suggest','smart','intelligen','ai','rediscover','resurfac'],
+  int:['sync','integrat','connect','import','export','pull','push','api','feed','single view','one view','one place','hris','payroll','calendar','ats','crm','job board','linkedin','indeed','background check','docusign','workday','avature','successfactors','sap','smartrecruiters','phenom','eightfold','ashby','teams','slack','outlook','gmail','erp','between systems','from the','into the','handoff','hand off']
+};
+const PT_STEP={
+  attract:['sourc','talent pool','rediscover','past applicant','past candidate','crm','job description','job ad','outreach','referral','campaign','career page','employer brand'],
+  apply:['apply','application','career site','candidate question','faq','chatbot','drop-off','drop off'],
+  screen:['screen','resume','résumé','cv','rank','score','grade','knockout','assess','shortlist','qualif','skills'],
+  schedule:['schedul','book','calendar','slot','reschedul','availability'],
+  interview:['interview note','feedback','scorecard','hiring manager','debrief','summar','panel','interviewer'],
+  offer:['offer','compensation','salary','approval'],
+  onboard:['onboard','new hire','background check','i-9','i9','paperwork','day one','first day','pre-hire','prehire','equipment'],
+  move:['internal','mobility','transfer','promotion','employee','redeploy','gig']
+};
+const PT_Q={auto:'Could you write it as "when this happens, do that"?',ai:'Would a person need to read, judge or write something to do it today?',int:'Does data have to move between two systems, or come from one your team doesn\'t work in?'};
+const PT_EX=['Remind candidates who haven\'t finished their application','Rank applicants and invite the top 10 to self-schedule','Send new hires from the ATS to payroll'];
+lab.pt=lab.pt||{text:'',q:{}};
+const ptHits=(txt,words)=>{const s=' '+txt.toLowerCase().replace(/[^a-z0-9é\- ]+/g,' ')+' ';return words.filter(w=>new RegExp('[ \\-]'+w.replace(/[-]/g,'\\-')).test(s))};
+function ptRun(){
+  const t=lab.pt.text.trim();if(!t)return null;
+  const hits={};for(const l of ['auto','ai','int'])hits[l]=[...new Set(ptHits(t,PT[l]))];
+  let best='',bs=0;for(const [k,ws] of Object.entries(PT_STEP)){const n=ptHits(t,ws).length;if(n>bs){bs=n;best=k}}
+  const low=t.toLowerCase();
+  let tpl=STEP_TPL[best]||'';
+  if(/summar|interview note|transcri/.test(low))tpl='summ';else if(/skill/.test(low)&&best==='screen')tpl='skills';
+  else if(/job description|job ad|outreach|write|draft/.test(low)&&best!=='offer')tpl='jd';
+  else if(/frontline|high.volume|hourly|seasonal|warehouse|retail|store/.test(low))tpl='frontline';
+  if(hits.auto.length&&hits.auto.every(w=>['send','push','pull','text','email'].includes(w))&&hits.int.some(w=>!['from the','into the','push','pull'].includes(w))&&!hits.ai.length)hits.auto=[];
+  const hidden=[];
+  if(!hits.int.length&&/schedul|book|calendar|slot/.test(low))hidden.push('a calendar connection to book times');
+  if(!hits.int.length&&/offer|sign/.test(low))hidden.push('an e-signature or HR system connection');
+  if(!hits.int.length&&/new hire|onboard|payroll/.test(low))hidden.push('a feed from the ATS to the HR system');
+  if(!hits.int.length&&/rediscover|past (applicant|candidate)|talent pool/.test(low))hidden.push('access to your CRM or ATS history');
+  const on={};for(const l of ['auto','ai','int']){const a=lab.pt.q[l];on[l]=a==='y'?true:a==='n'?false:(hits[l].length>0||(l==='int'&&hidden.length>0))}
+  const risky=on.ai&&/rank|score|grade|screen|reject|shortlist|match|assess|fit|select/.test(low);
+  const vague=!hits.auto.length&&!hits.ai.length&&!hits.int.length;
+  const amb=hits.ai.length===1&&hits.ai[0]==='screen'&&!hits.auto.length&&!lab.pt.q.ai&&!lab.pt.q.auto;
+  return {hits,on,best,tpl,hidden,risky,vague,amb};
+}
+function ptOut(){
+  const r=ptRun();
+  if(!r)return `<div class="ptex">${PT_EX.map(e=>`<button class="link" data-act="ptex" data-v="${esc(e)}">${esc(e)}</button>`).join('')}</div>`;
+  const nm={auto:'Automation',ai:'AI',int:'Integration'};
+  const chips=['auto','ai','int'].map(l=>{const w=r.hits[l],q=lab.pt.q[l];const why=q==='y'?'you confirmed':q==='n'?'you ruled it out':w.length?'“'+w.slice(0,3).join('”, “')+'”':(l==='int'&&r.hidden.length?'likely hidden need':'no signal');return `<div class="ptc ${l} ${r.on[l]?'on':''}"><b>${nm[l]}</b><small>${esc(why)}</small></div>`}).join('');
+  const verdict=r.vague&&!Object.keys(lab.pt.q).length?'Not enough to tell yet. Try a verb: what should happen, and to whom?':(['auto','ai','int'].filter(l=>r.on[l]).map(l=>nm[l]).join(' + ')||'None of the three')+(r.best?` · ${esc((JOURNEY.find(j=>j[0]===r.best)||[,r.best])[1])} step`:'');
+  const quiz=['auto','ai','int'].map(l=>`<div class="ptq"><span>${esc(PT_Q[l])}</span><div>${[['y','Yes'],['n','No'],['u','Not sure']].map(([v,t])=>`<button class="${(lab.pt.q[l]||'u')===v?'on':''}" data-act="ptq" data-l="${l}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('');
+  return `<p class="ptv">${verdict}</p><div class="ptchips">${chips}</div>
+${r.hidden.length?`<p class="note" style="margin:8px 0 0">Often missed: ${esc(r.hidden.join('; '))}.</p>`:''}
+${r.risky?`<p class="note" style="margin:8px 0 0;color:var(--warn)">AI that affects who moves forward needs human review and a bias check before go-live (see Legal).</p>`:''}
+${r.amb?`<p class="note" style="margin:8px 0 0">“Screening” could mean fixed knockout rules (automation) or scoring résumés (AI). The check below settles it.</p>`:''}<details class="ptquiz" ${Object.keys(lab.pt.q).length||r.amb||r.vague?'open':''}><summary>Take the 3-question check</summary>${quiz}</details>
+<button class="btn sm" data-act="ptstart" style="margin-top:12px;width:100%" ${r.vague&&!Object.keys(lab.pt.q).length?'disabled':''}>Start as a use case</button>`;
+}
+function ptTile(){
+  return `<div class="tile pt"><span>Pressure-test an idea</span><p style="margin:4px 0 10px">Type it in one line. See if it needs automation, AI or integration.</p>
+<textarea id="pt-text" rows="2" maxlength="300" placeholder="e.g. Rank applicants and invite the top 10 to self-schedule" aria-label="Your idea in one line">${esc(lab.pt.text)}</textarea>
+<div id="pt-out" aria-live="polite">${ptOut()}</div><p class="note" style="font-size:12px;margin:10px 0 0">Runs in your browser. Nothing you type is sent anywhere.</p></div>`;
+}
+function ptStart(){
+  const r=ptRun();if(!r)return;
+  const t=T.find(x=>x.id===r.tpl)||T.find(x=>x.id==='sched');
+  const mp=myPlat();const u=fromTpl(t,mp&&mp!=='other'?mp:'workday');
+  const text=lab.pt.text.trim();u.name=text.length>80?text.slice(0,77)+'…':text;u.problem=text;
+  const keep=['auto','ai','int'].filter(l=>r.on[l]);
+  u.bd.items=u.bd.items.filter(i=>keep.includes(i[0]));
+  const seed={auto:'Rules and triggers: what happens, when, for whom',ai:'Judgment step: what the AI reads, decides or writes, and who reviews it',int:'Connection: which systems share data, and in which direction'};
+  for(const l of keep)if(!u.bd.items.some(i=>i[0]===l))u.bd.items.push([l,seed[l],'','M',1]);
+  if(r.hidden.length&&keep.includes('int'))for(const h of r.hidden)u.bd.items.push(['int','Add '+h,'','M',1]);
+  add(u,'bd');toast('Started. Adjust the three lanes next.');
+}
 function labView(){
   const plat=myPlat();
   if(!plat)return `<div class="labhead"><div><h1>Idea Lab</h1><p class="goal">First, which recruiting platform do you run? We'll tailor every idea to it.</p></div></div>
@@ -503,7 +574,7 @@ function labView(){
 <div class="filters">${['auto','ai','int'].map(l=>`<button class="f ${l} ${lab.lens.includes(l)?'on':''}" data-act="lens" data-l="${l}" aria-pressed="${lab.lens.includes(l)}">${LENS[l].n}</button>`).join('')}</div></div>
 <div class="journey"><span class="note">The hiring journey · pick a step</span><ol>${JOURNEY.map(([k,n])=>{const c=cnt(k);return `<li class="${lab.step===k?'on':''} ${c?'has':'zero'}"><button data-act="step" data-s="${k}" aria-pressed="${lab.step===k}"><span class="n">${c}</span><span>${n}</span></button></li>`}).join('')}</ol></div>
 <div class="lab"><div><p class="note" style="margin:0 0 10px">${list.length} ideas · ${mineN} proven on ${esc(PSHORT[plat])}${lab.step||lab.lens.length?' · <button class="link" data-act="clearf">Clear filters</button>':''}</p><div class="ideas">${list.map(it=>ideaCard(it,plat)).join('')||'<p class="note">No ideas match. Clear a filter, or suggest one.</p>'}</div></div>
-<div class="side"><div class="tile"><span style="margin-bottom:10px">From idea to production</span>${funnel()}<button class="btn ink sm" data-act="scoreideas" style="margin-top:14px;width:100%">Score my ideas</button></div>
+<div class="side">${ptTile()}<div class="tile"><span style="margin-bottom:10px">From idea to production</span>${funnel()}<button class="btn ink sm" data-act="scoreideas" style="margin-top:14px;width:100%">Score my ideas</button></div>
 <div class="sparks"><span class="note">Spark questions</span>${['auto','ai','int'].map(l=>`<div><i style="background:var(--${l==='auto'?'act':l==='ai'?'pass':'int'})"></i><span>${LENS[l].q}</span></div>`).join('')}</div>
 <div class="tile"><span>Have a proven win?</span><p style="margin:6px 0 10px">Share it with a public source and it can join the library.</p><button class="btn ghost sm" data-act="suggest">Suggest an idea</button></div>
 <button class="btn ghost" data-act="view" data-v="start">Start from a blank template</button></div></div>`;
@@ -568,7 +639,7 @@ function acctBox(){
 function orgBox(){
   const el=$('#org');
   if(mode==='cloud'){el.innerHTML=`${me.orgs.length?`<label for="orgsel" class="lbl">Organization<select id="orgsel">${me.orgs.map(o=>`<option value="${esc(o.id)}" ${o.id===org?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label><span class="lbl">Role: ${esc(role())}</span>`:''}<span class="lbl">${esc(me.email||'')} · <a href="#" data-act="signout">Sign out</a></span>`}
-  else if(mode==='local')el.innerHTML=`<span class="lbl">Saved in this browser only.${CFG?' <a href="#" data-act="signin">Sign in</a> to work with your team, or go <a href="#" data-act="welcome">back to welcome</a>.':''}</span>`;
+  else if(mode==='local')el.innerHTML=``;
   else el.innerHTML='';
 }
 function orbits(){
@@ -621,6 +692,7 @@ function outs(){
 function setPath(o,p,v){const k=p.split('.');let x=o;for(let i=0;i<k.length-1;i++){if(x[k[i]]==null)x[k[i]]=/^\d+$/.test(k[i+1])?[]:{};x=x[k[i]]}x[k[k.length-1]]=v}
 const toPanel=()=>{const p=document.querySelector('.panel');if(p)p.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
 $('#main').addEventListener('input',e=>{
+  if(e.target.id==='pt-text'){const had=!!lab.pt.text.trim();lab.pt.text=e.target.value;if(!lab.pt.text.trim()||!had)lab.pt.q={};const r=$('#pt-out');if(r)r.innerHTML=ptOut();return}
   const el=e.target,p=el.dataset.k;const u=U();if(!p||!u)return;
   if(mode==='cloud'&&!canEdit())return;
   let v=el.type==='checkbox'?(el.checked?1:0):el.type==='number'?(el.value===''?'':+el.value):el.type==='range'?+el.value:el.value;
@@ -664,6 +736,9 @@ document.addEventListener('click',async e=>{
   else if(a==='lens'){const l=b.dataset.l;lab.lens=lab.lens.includes(l)?lab.lens.filter(x=>x!==l):lab.lens.concat(l);render()}
   else if(a==='step'){lab.step=lab.step===b.dataset.s?'':b.dataset.s;render()}
   else if(a==='clearf'){lab.lens=[];lab.step='';render()}
+  else if(a==='ptex'){lab.pt.text=b.dataset.v;lab.pt.q={};const ta=$('#pt-text');if(ta)ta.value=b.dataset.v;$('#pt-out').innerHTML=ptOut()}
+  else if(a==='ptq'){const l=b.dataset.l,v=b.dataset.v;if(v==='u')delete lab.pt.q[l];else lab.pt.q[l]=v;$('#pt-out').innerHTML=ptOut()}
+  else if(a==='ptstart'){ptStart()}
   else if(a==='addidea'){
     const it=allIdeas().find(x=>x.id===b.dataset.id);if(!it)return;
     const ex=ucs.find(x=>x.idea===it.id);if(ex){cur=ex.id;view='bd';render();return}
