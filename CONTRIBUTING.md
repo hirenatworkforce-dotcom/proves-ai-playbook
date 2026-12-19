@@ -21,6 +21,8 @@ Every idea must come from a public source anyone can open: a vendor customer sto
 ```
 
 - `step` is one of: attract, apply, screen, schedule, interview, offer, onboard, move.
+- `kind` says who published the result: leave it out for a vendor case study, or use `vendorfig` (a vendor's own figure or study with no named customer), `customer` (the customer's own account) or `research` (independent research). It shows as a tag on the card.
+- Copy figures exactly as the source states them, with any qualifier it gives ("nearly doubled", "over 18 months"). The app shows them as reported, not verified.
 - `lens` uses `auto` (automation), `ai` and `int` (integration).
 - `plat` is `avature`, `workday`, `sap` or `other`. `tpl` must match a template id in `T`.
 - `src` must be an `https://` link to the public page that states the result.

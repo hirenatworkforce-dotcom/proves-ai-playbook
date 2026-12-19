@@ -6,8 +6,9 @@ PROVES is an open-source web app that helps talent acquisition teams take an AI 
 
 **Live app:** https://proves-ai.net · **Demo (no sign-in, data stays in your browser):** https://demo.proves-ai.net
 
-- **Idea Lab.** Pick your platform (Avature, Workday, SAP SuccessFactors, Phenom, Eightfold AI or Ashby) and browse 69 proven recruiting ideas across the hiring journey, each linked to a public source and translated to your platform's features.
-- **Pressure-test an idea.** Type a use case in one line and see whether it needs automation, AI or integration, why, and what's often missed. A 3-question check confirms it, then one click starts the use case with the Breakdown lanes filled in. Runs in the browser; nothing typed is sent anywhere.
+- **Idea Lab.** Pick your platform (Avature, Workday, SAP SuccessFactors, Phenom, Eightfold AI or Ashby) and browse 71 recruiting ideas with published results across the hiring journey, each linked to a public source and translated to your platform's features.
+- **Method you can defend.** Every score, check and decision rule is listed on the in-app Method page with its basis: a published source, standard statistics or a labelled PROVES convention. Targets lock when the pilot starts, a confidence check guards the go-live decision, and default numbers are labelled until you replace them.
+- **Pressure-test an idea.** Type a use case in one line for a rule-based first guess (a keyword check, not AI) at whether it needs automation, AI or integration, why, and what's often missed. A 3-question check confirms it, then one click starts the use case with the Breakdown lanes filled in. Runs in the browser; nothing typed is sent anywhere.
 - **Break it down.** Split each idea into what automation, AI and integration can each do, then plan two delivery waves.
 - **Baseline builder.** Name the data source and window, paste the values, run quality checks and lock a versioned baseline with a readiness score.
 - **Guided route.** Six stages, each with an exit gate and a "next step" coach.

@@ -50,53 +50,6 @@ function example(){
   return u;
 }
 /* ---------- calculations ---------- */
-const tplOf=u=>T.find(t=>t.id===u.tpl)||T[0];
-function calc(u){
-  const r={};const s=u.sc;
-  r.score=Math.round(((s.value*.3+s.vol*.2+s.meas*.2+s.feas*.2+(6-s.risk)*.1))*20);
-  r.verdict=r.score>=70?['Strong first pilot','ok']:r.score>=50?['Viable: shore up the weak scores','mid']:['Park it for now','no'];
-  const L=u.log.filter(w=>num(w.pilot)!=null);
-  const last=L.slice(-4);const avg=k=>{const v=last.map(w=>num(w[k])).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
-  r.weeks=L.length;r.pilot=avg('pilot');r.ctrl=avg('ctrl');
-  const ad=u.log.slice(-2).map(w=>num(w.act)).filter(x=>x!=null);r.adopt=ad.length?ad.reduce((a,b)=>a+b,0)/ad.length:null;
-  const k=u.kpi,down=k.dir==='down',base=num(k.base);
-  const ref=(u.design==='control'&&r.ctrl!=null)?r.ctrl:base;r.refName=(u.design==='control'&&r.ctrl!=null)?'control':'baseline';
-  const imp=(a,b)=>a==null||b==null||b===0?null:(down?(b-a)/b:(a-b)/b);
-  r.impRef=imp(r.pilot,ref);r.impBase=imp(r.pilot,base);
-  r.kpiPass=r.impRef!=null&&num(k.thr)!=null?r.impRef*100>=num(k.thr):null;
-  r.targetHit=r.pilot!=null&&num(k.target)!=null?(down?r.pilot<=num(k.target):r.pilot>=num(k.target)):null;
-  r.guards=u.guards.map(g=>{const v=num(g.res),l=num(g.limit);return v==null||l==null?null:(g.dir==='down'?v<=l:v>=l)});
-  r.guardPass=r.guards.length&&r.guards.every(x=>x!=null)?r.guards.every(x=>x):null;
-  const rates=u.fair.map(f=>{const a=num(f.apps),b=num(f.sel);return a&&b!=null?b/a:null});
-  const mx=Math.max(...rates.filter(x=>x!=null),0);
-  r.fair=rates.map(x=>x==null||!mx?null:{rate:x,ir:x/mx});
-  const fv=r.fair.filter(Boolean);r.fairMin=fv.length?Math.min(...fv.map(f=>f.ir)):null;
-  r.fairPass=fv.length>=2?r.fairMin>=0.8:null;
-  r.autoO=[[r.weeks>=6,`At least 6 weeks of pilot data (${r.weeks} logged)`],[r.adopt!=null&&r.adopt>=70,`At least 70% of pilot users active in recent weeks (${r.adopt==null?'not logged':fmt(r.adopt,0)+'%'})`]];
-  r.autoV=[[r.kpiPass===true,`Primary KPI beat the ${fmt(num(k.thr),0)}% threshold (${r.impRef==null?'no results yet':pct(r.impRef)+' vs '+r.refName})`],[r.guardPass===true,'No guardrail breached'],[r.fairPass===true,`Every group passes the four-fifths test (${r.fairMin==null?'not entered':'lowest ratio '+fmt(r.fairMin,2)})`]];
-  const R=u.roi,n=x=>num(x)||0;
-  r.vTime=n(R.users)*n(R.h)*48*n(R.rate);
-  r.vSpeed=n(R.dd)*n(R.hires)*n(R.vac);
-  r.vOther=n(R.other);
-  r.value=r.vTime+r.vSpeed+r.vOther;
-  r.cost=n(R.lic)+n(R.impl)+n(R.ihrs)*n(R.rate);
-  r.net=r.value-r.cost;r.roi=r.cost?r.net/r.cost:null;
-  const mo=(r.value-n(R.lic))/12;r.payback=mo>0?(n(R.impl)+n(R.ihrs)*n(R.rate))/mo:null;
-  // decision
-  const why=[];let dec;
-  if(r.weeks<6||r.pilot==null){dec=['Keep running','mid'];why.push('The pilot needs at least six weeks of logged results before a decision.')}
-  else if(r.fairPass===false){dec=['Hold','no'];why.push('A group falls below the four-fifths ratio. Investigate with legal and the vendor before going further.')}
-  else if(r.guardPass===false){dec=['Hold','no'];why.push('A guardrail metric is worse than its limit. Fix the cause, then rerun.')}
-  else if(r.kpiPass===true&&(r.adopt??0)>=70){dec=['Go to production','ok'];why.push(`The primary KPI improved ${pct(r.impRef)} against the ${r.refName}, above the ${fmt(num(k.thr),0)}% threshold.`);if(r.fairPass==null)why.push('Enter fairness results before the production decision is final.');if(r.guardPass==null)why.push('Enter guardrail results before the production decision is final.')}
-  else if(r.impRef!=null&&r.impRef>0){dec=['Iterate','mid'];why.push(r.kpiPass?'Results beat the threshold but adoption is under 70%. Fix the workflow and training, then rerun two weeks.':`The KPI improved ${pct(r.impRef)} but missed the ${fmt(num(k.thr),0)}% threshold. Check overrides for the cause.`)}
-  else{dec=['Stop','no'];why.push('The KPI did not improve against the '+r.refName+'. Retire this use case and take the next one from the backlog.')}
-  r.dec=dec;r.why=why;
-  // stage progress
-  r.prog={};
-  for(const st of ST){const g=GATES[st.k],c=u.gates[st.k]||[];let t=g.length,d=g.filter((_,i)=>c[i]).length;
-    const a=st.k==='o'?r.autoO:st.k==='v'?r.autoV:[];t+=a.length;d+=a.filter(x=>x[0]).length;r.prog[st.k]=[d,t]}
-  return r;
-}
 /* ---------- config, auth, API and storage ---------- */
 let CFG=null,tok=null,me=null,org=null,saving={},toastT=null;
 const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
@@ -190,30 +143,40 @@ const C={
   score:(u,r)=>`<div class="row"><span class="big">${r.score}</span><span>out of 100<br><span class="pill ${r.verdict[1]}">${r.verdict[0]}</span></span></div>${quad(u)}`,
   hyp:(u,r)=>{const t=tplOf(u),k=u.kpi;return `<p class="hyp">If we use ${esc(t.f[u.plat]||t.f.other)} for ${esc(u.pop||'[the pilot population]')}, ${esc(k.n.toLowerCase())} will move from ${esc(fmt(num(k.base)))} to ${esc(fmt(num(k.target)))} ${esc(k.u)} within ${esc(u.weeks||8)} weeks, worth about ${usd(r.net)} a year net of cost.</p>${estTip(u)}`},
   gate_p:(u,r)=>gnote(r,'p'),gate_r:(u,r)=>gnote(r,'r'),gate_o:(u,r)=>gnote(r,'o'),gate_v:(u,r)=>gnote(r,'v'),gate_e:(u,r)=>gnote(r,'e'),gate_s:(u,r)=>gnote(r,'s'),
-  law:u=>{const on=Object.keys(JN).filter(j=>u.juris[j]),own=(u.jx||[]).filter(x=>String(x.n||'').trim());return `${on.map(j=>`<details class="lawx" open><summary>${esc(JN[j])}</summary>${esc(LAW[j])}</details>`).join('')}${own.map(x=>`<details class="lawx own" open><summary>${esc(x.n)} <span class="note">your location</span></summary>${String(x.note||'').trim()?esc(x.note):'PROVES has no summary for this location. Ask your legal team what applies, then note it here.'}</details>`).join('')}${on.length||own.length?'':'<p class="note" style="margin:0 0 8px">Tick where the pilot jobs are, or add your own location, to see what applies.</p>'}<details class="lawx"><summary>Everywhere: ${LAW.all.length} baseline controls</summary><ul>${LAW.all.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`},
+  law:u=>{const on=Object.keys(JN).filter(j=>u.juris[j]),own=(u.jx||[]).filter(x=>String(x.n||'').trim());return `${on.map(j=>`<details class="lawx" open><summary>${esc(JN[j])}</summary>${esc(LAW[j])}${lawSrc(j)}</details>`).join('')}${own.map(x=>`<details class="lawx own" open><summary>${esc(x.n)} <span class="note">your location</span></summary>${String(x.note||'').trim()?esc(x.note):'PROVES has no summary for this location. Ask your legal team what applies, then note it here.'}</details>`).join('')}${on.length||own.length?'':'<p class="note" style="margin:0 0 8px">Tick where the pilot jobs are, or add your own location, to see what applies.</p>'}<details class="lawx"><summary>Everywhere: ${LAW.all.length} baseline controls</summary><ul>${LAW.all.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${lawSrc('all')}</details>`},
   autoO:(u,r)=>autoList(r.autoO),
   autoV:(u,r)=>autoList(r.autoV),
   opsum:(u,r)=>`<div class="kpis"><div><span>Weeks logged</span><b>${r.weeks}</b></div><div><span>Pilot, recent avg</span><b>${fmt(r.pilot)}</b> ${esc(u.kpi.u)}</div><div><span>${u.design==='control'?'Control, recent avg':'Baseline'}</span><b>${fmt(u.design==='control'?r.ctrl:num(u.kpi.base))}</b> ${esc(u.kpi.u)}</div><div><span>Active users, last 2 weeks</span><b>${r.adopt==null?'–':fmt(r.adopt,0)+'%'}</b></div></div>`,
-  results:(u,r)=>{const k=u.kpi;return `<div class="kpis"><div><span>Baseline</span><b>${fmt(num(k.base))}</b> ${esc(k.u)}</div>${u.design==='control'?`<div><span>Control</span><b>${fmt(r.ctrl)}</b> ${esc(k.u)}</div>`:''}<div><span>Pilot</span><b>${fmt(r.pilot)}</b> ${esc(k.u)}</div><div><span>Change vs ${r.refName}</span><b>${pct(r.impRef)}</b></div><div><span>Target ${fmt(num(k.target))}</span><b>${r.targetHit==null?'–':r.targetHit?'Hit':'Missed'}</b></div></div><p class="note">Last four weeks averaged · pass mark ${fmt(num(k.thr),0)}%</p>`},
+  results:(u,r)=>{const k=u.kpi;return `<div class="kpis"><div><span>Baseline</span><b>${fmt(num(k.base))}</b> ${esc(k.u)}</div>${u.design==='control'?`<div><span>Control</span><b>${fmt(r.ctrl)}</b> ${esc(k.u)}</div>`:''}<div><span>Pilot</span><b>${fmt(r.pilot)}</b> ${esc(k.u)}</div><div><span>Change vs ${r.refName}</span><b>${pct(r.impRef)}</b></div><div><span>Target ${fmt(num(k.target))}</span><b>${r.targetHit==null?'–':r.targetHit?'Hit':'Missed'}</b></div></div>${confBox(r)}<p class="note">Last four weeks averaged · pass mark ${fmt(num(k.thr),0)}%</p>`},
   guardres:(u,r)=>u.guards.map((g,i)=>`<span class="pill ${r.guards[i]==null?'mid':r.guards[i]?'ok':'no'}" style="margin:0 6px 6px 0">${esc(g.n)}: ${r.guards[i]==null?'no result':r.guards[i]?'pass':'breached'}</span>`).join(''),
-  fairres:(u,r)=>`<table class="stack"><thead><tr><th>Group</th><th>Selection rate</th><th>Impact ratio</th><th>Four-fifths</th></tr></thead><tbody>${u.fair.map((f,i)=>{const x=r.fair[i];return `<tr><td>${esc(f.g)}</td><td>${x?fmt(x.rate*100,1)+'%':'–'}</td><td>${x?fmt(x.ir,2):'–'}</td><td>${x?`<span class="pill ${x.ir>=0.8?'ok':'no'}">${x.ir>=0.8?'Pass':'Below 0.8'}</span>`:''}</td></tr>`}).join('')}</tbody></table>`,
+  fairres:(u,r)=>`${r.fairSmall.length?`<p class="warnline">Small groups: ${esc(r.fairSmall.join(', '))}. With fewer than ${FAIR_MIN.apps} candidates or ${FAIR_MIN.sel} advanced in a group, the ratio can swing by chance. Treat it as a first screen and ask HR analytics for a statistical test.</p>`:''}<table class="stack"><thead><tr><th>Group</th><th>Selection rate</th><th>Impact ratio</th><th>Four-fifths</th></tr></thead><tbody>${u.fair.map((f,i)=>{const x=r.fair[i];return `<tr><td>${esc(f.g)}</td><td>${x?fmt(x.rate*100,1)+'%':'–'}</td><td>${x?fmt(x.ir,2):'–'}</td><td>${x?`<span class="pill ${x.ir>=0.8?'ok':'no'}">${x.ir>=0.8?'Pass':'Below 0.8'}</span>`:''}</td></tr>`}).join('')}</tbody></table>`,
   roiout:(u,r)=>{const mx=Math.max(r.value,r.cost,1);const b=(l,v,c='')=>`<div><span>${l}</span><i class="${c}" style="width:${Math.max(0,v/mx*100)}%"></i><b>${usd(v)}</b></div>`;
     return `${estTip(u)}<div class="kpis" style="margin:10px 0 12px"><div><span>Year-one net value</span><b>${usd(r.net)}</b></div><div><span>ROI</span><b>${r.roi==null?'–':fmt(r.roi*100,0)+'%'}</b></div><div><span>Payback</span><b>${r.payback==null?'–':fmt(r.payback,1)+' mo'}</b></div></div><div class="bars">${b('Recruiter time',r.vTime)}${b('Faster hiring',r.vSpeed)}${b('Hard savings',r.vOther)}${b('Total cost',r.cost,'c')}</div><details class="note calc"><summary>How it is calculated, with your numbers</summary><ul><li><b>Recruiter time</b> = ${fmt(num(u.roi.users),0)} users × ${fmt(num(u.roi.h))} hours a week × 48 weeks × $${fmt(num(u.roi.rate))} = ${usd(r.vTime)}</li><li><b>Faster hiring</b> = ${fmt(num(u.roi.dd))} days × ${fmt(num(u.roi.hires),0)} hires × $${fmt(num(u.roi.vac))} a day = ${usd(r.vSpeed)}</li><li><b>Other savings</b> = ${usd(r.vOther)}</li><li><b>Cost</b> = $${fmt(num(u.roi.lic),0)} license + $${fmt(num(u.roi.impl),0)} implementation + ${fmt(num(u.roi.ihrs),0)} hours × $${fmt(num(u.roi.rate))} = ${usd(r.cost)}</li><li><b>Net value</b> = ${usd(r.value)} − ${usd(r.cost)} = ${usd(r.net)}</li></ul>Recruiter time counts as capacity unless the hours are redeployed or removed.</details>`},
   decision:(u,r)=>`<div class="decision"><span class="note">Recommendation</span><div class="big"><span class="pill ${r.dec[1]}" style="font-size:inherit;padding:2px 14px">${r.dec[0]}</span></div>${r.why.map(w=>`<p style="margin:4px 0">${esc(w)}</p>`).join('')}</div>`,
   md:u=>`<div class="md" id="mdtext">${esc(md(u))}</div>`
 };
 /* ---------- value estimate labels ---------- */
-const ROI_D={users:20,rate:50,hires:1000,vac:60,other:0,lic:60000,impl:30000,ihrs:300};
-const ROI_REVIEW_DAYS=90;
-const roiDefaults=u=>{const t=tplOf(u);return {...ROI_D,h:t.h,dd:t.dd}};
-const roiLeft=u=>{if(u.roiOk)return [];const d=roiDefaults(u);return Object.keys(d).filter(k=>Number(u.roi?.[k])===d[k]&&k!=='other')};
 const dstr=ms=>new Date(ms).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
-function estState(u){
-  if(u.sample)return 'sample';
-  if(!u.roiAt)return 'default';
-  if(roiLeft(u).length)return 'partial';
-  return (Date.now()-u.roiAt)/864e5>ROI_REVIEW_DAYS?'stale':'yours';
+function confBox(r){
+  const c=r.conf,L={clear:['Clear','ok','The improvement is clearly larger than normal week-to-week swings.'],likely:['Likely','mid','Probably a real improvement, but not certain yet. Two more weeks will tell.'],unclear:['Not clear','no','The difference could be normal week-to-week variation.'],none:['Too early','mid','Log at least three weeks of results to check this.']}[c.level];
+  return `<div class="confbox"><span class="pill ${L[1]}">Confidence: ${L[0]}</span> <span>${esc(L[2])}</span> <span class="note">${esc(confText(c))}${c.design==='baseline'&&c.level!=='none'?' · before-and-after cannot rule out seasonal changes':''} · <button class="link" data-act="view" data-v="method">How this is checked</button></span></div>`;
 }
+const lawSrc=k=>(LAW_SRC[k]||[]).length?`<p class="lawsrc">${LAW_SRC[k].map(([t,h])=>`<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join(' · ')} <span class="note">· checked ${esc(dstr(Date.parse(LAW_CHECKED+'T12:00:00')))}</span></p>`:'';
+function startNote(u){
+  const any=['base','target','thr'].some(k=>kpiIsDefault(u,k))||u.guards.some((_,i)=>guardIsDefault(u,i,'base')||guardIsDefault(u,i,'limit'));
+  if(!any||u.sample)return '';
+  return `<div class="startnote"><p><b>Starting suggestions.</b> Numbers marked <span class="dflt">starting suggestion</span> come from the template, not from your data. Replace the baseline with your locked data, and agree the target, pass mark and guardrail limits with your sponsor.</p>${canEdit()?'<button class="btn ghost sm" data-act="kpiok">These numbers fit this use case</button>':''}</div>`;
+}
+function lockBox(u){
+  const L=u.kpiLock,log=(u.kpiLog||[]).filter(x=>x.kind!=='lock');
+  const snap=x=>`target ${fmt(num(x.target))} ${esc(u.kpi.u)}, pass mark ${fmt(num(x.thr),0)}%`;
+  const hist=log.length?`<ul class="lockhist">${log.map(x=>`<li><b>${esc(dstr(x.at))}</b> · ${x.kind==='unlock'?`Unlocked: “${esc(x.reason)}”`:`Locked again${x.diff?`: ${esc(x.diff)}`:' with no changes'}`}${x.by?` · ${esc(x.by)}`:''}</li>`).join('')}</ul>`:'';
+  const more=mode==='cloud'?' <button class="link" data-act="ws" data-v="scorecard">Full change history</button>':'';
+  if(!L)return `<div class="lockbox"><p>🔓 <b>Not locked yet.</b> The target, pass mark, guardrail limits, comparison and decision rules lock when the first pilot result is logged, so the bar can't move once results come in.${more}</p></div>`;
+  if(L.open)return `<div class="lockbox open"><p>🔓 <b>Unlocked for a change.</b> Make the change, then lock again. The change and its reason stay on record.</p>${canEdit()?'<button class="btn sm" data-act="kpirelock">Lock again</button>':''}${hist}</div>`;
+  return `<div class="lockbox"><p>🔒 <b>Locked when the pilot started</b> on ${esc(dstr(L.at))}: ${snap(L)}.${more}</p>${canEdit()?`<details class="unlock"><summary>Need to change them?</summary><label for="kpi-reason">Reason for the change (kept on record)<textarea id="kpi-reason" maxlength="300" placeholder="e.g. Sponsor agreed a stricter target after legal review"></textarea></label><button class="btn ghost sm" data-act="kpiunlock">Unlock with this reason</button></details>`:''}${hist}</div>`;
+}
+const LOCK_SEL='[data-k="kpi.n"],[data-k="kpi.u"],[data-k="kpi.target"],[data-k="kpi.thr"],[data-k="kpi.dir"],[data-k="design"],[data-k^="rules."],[data-k^="guards."][data-k$=".limit"],[data-k^="guards."][data-k$=".dir"],[data-act=addrow][data-l=guards],[data-act=delrow][data-l=guards]';
 function estInfo(u){
   const st=estState(u),left=roiLeft(u).length;
   return {sample:{c:'ewarm',l:'Sample numbers',t:'This is the worked example. Its inputs are made up to show how the value model works. Do not quote this figure.'},
@@ -242,7 +205,7 @@ ${inp('pop','Pilot population',u.pop,'text','placeholder="e.g. store roles in th
 ${inp('sponsor','Business sponsor',u.sponsor)}
 ${inp('owner','Metric owner',u.owner)}
 </div><div style="margin-top:12px">${ta('problem','The problem',u.problem,'What hurts, for whom, what it costs')}</div>
-<p class="ev"><b>Feature:</b> ${esc(t.f[u.plat]||t.f.other)}<br><b>Proof:</b> ${esc(t.ev[0])} <a href="${esc(t.ev[1])}">Source</a></p></div>
+<p class="ev"><b>Feature:</b> ${esc(t.f[u.plat]||t.f.other)} ${u.plat==='other'?'':`<span class="vnote" title="PROVES’s closest match on this platform, not a vendor statement">closest match · confirm with your vendor</span>`}<br><b>Published result</b> <span class="skind ${t.id==='jd'?'research':'vendor'}">${t.id==='jd'?SRC_KIND.research:SRC_KIND.vendor}</span>: ${esc(t.ev[0])} <a href="${esc(t.ev[1])}" target="_blank" rel="noopener noreferrer">Source</a><br><span class="note">As the source reported it. PROVES has not verified it.</span></p></div>
 <div class="card"><h3>Score it</h3><div class="grid" style="align-items:start"><div>
 ${[['value','Value at stake'],['vol','Volume'],['meas','Measurability'],['feas','Feasibility'],['risk','Risk to candidates']].map(([k,l])=>`<label for="${id('sc.'+k)}" style="margin-bottom:10px">${l}: <span data-c="sv_${k}"></span><input type="range" min="1" max="5" step="1" id="${id('sc.'+k)}" data-k="sc.${k}" value="${u.sc[k]}"></label>`).join('')}
 </div><div data-c="score"></div></div></div>
@@ -252,18 +215,19 @@ r:u=>`
 <div class="card"><h3>KPI and baseline</h3><div class="grid">
 ${inp('kpi.n','KPI',u.kpi.n)}${inp('kpi.u','Unit',u.kpi.u)}
 ${sel('kpi.dir','Better is',u.kpi.dir,[['down','Lower'],['up','Higher']])}
-${inp('kpi.base','Baseline',u.kpi.base,'number',u.bl?.locked?'disabled':'')}${inp('kpi.target','Target',u.kpi.target,'number')}${inp('kpi.thr','Minimum improvement to pass (%)',u.kpi.thr,'number')}
-</div><p class="note" style="margin:12px 0 0">${u.bl?.locked?`Baseline locked in version ${u.bl.locked.ver} on ${esc(u.bl.locked.at)}.`:'Build and lock the baseline with its data checks.'} <button class="link" data-act="ws" data-v="bl">Open Baseline</button></p></div>
+${inp('kpi.base',`Baseline${kpiIsDefault(u,'base')?' <span class="dflt" title="Starting suggestion from the template. Replace it with your own number.">starting suggestion</span>':''}`,u.kpi.base,'number',u.bl?.locked?'disabled':'')}${inp('kpi.target',`Target${kpiIsDefault(u,'target')?' <span class="dflt" title="Starting suggestion from the template. Replace it with your own number.">starting suggestion</span>':''}`,u.kpi.target,'number')}${inp('kpi.thr',`Minimum improvement to pass (%)${kpiIsDefault(u,'thr')?' <span class="dflt" title="Starting suggestion from the template. Replace it with your own number.">starting suggestion</span>':''}`,u.kpi.thr,'number')}
+</div>${startNote(u)}<p class="note" style="margin:12px 0 0">${u.bl?.locked?`Baseline locked in version ${u.bl.locked.ver} on ${esc(u.bl.locked.at)}.`:'Build and lock the baseline with its data checks.'} <button class="link" data-act="ws" data-v="bl">Open Baseline</button></p>${lockBox(u)}</div>
 <div class="card"><h3>Guardrails <span class="note">must not get worse</span></h3><div class="scroll"><table class="stack"><thead><tr><th>Metric</th><th>Unit</th><th>Better is</th><th>Baseline</th><th>Worst acceptable</th><th></th></tr></thead><tbody>
 ${u.guards.map((g,i)=>`<tr><td>${cell(`guards.${i}.n`,g.n)}</td><td>${cell(`guards.${i}.u`,g.u)}</td><td><select id="${id(`guards.${i}.dir`)}" data-k="guards.${i}.dir" aria-label="Better is"><option value="up" ${g.dir==='up'?'selected':''}>Higher</option><option value="down" ${g.dir==='down'?'selected':''}>Lower</option></select></td><td>${cell(`guards.${i}.base`,g.base,'number')}</td><td>${cell(`guards.${i}.limit`,g.limit,'number')}</td><td><button class="btn alt sm" data-act="delrow" data-l="guards" data-i="${i}" aria-label="Remove guardrail">Remove</button></td></tr>`).join('')}
 </tbody></table></div><button class="btn alt sm" data-act="addrow" data-l="guards" style="margin-top:10px">Add guardrail</button></div>
 <div class="card"><h3>Pilot design</h3><div class="grid">
 ${sel('design','Comparison',u.design,[['control','Control group keeps the old process'],['prepost','Before and after (no control)']])}
 ${inp('reqs','Requisitions in pilot',u.reqs,'number')}${inp('users','Pilot users',u.users,'number')}${inp('weeks','Pilot length (weeks)',u.weeks,'number')}${inp('start','Start date',u.start,'date')}
-</div></div>
+${inp('rules.minWeeks','Weeks of results before a decision',rulesOf(u).minWeeks,'number','min="3" max="52"')}${inp('rules.adopt','Active users needed to go live (%)',rulesOf(u).adopt,'number','min="0" max="100"')}
+</div><p class="note" style="margin:10px 0 0">The comparison and these two rules lock with the target when the first pilot result is logged. <button class="link" data-act="view" data-v="method">Why these defaults</button></p></div>
 <div class="card"><h3>Compliance <span class="note">where are the pilot jobs?</span></h3>${JN_GROUPS.map(([g,ks])=>`<fieldset class="jgrp"><legend>${esc(g)}</legend>${ks.map(k=>`<label for="${id('juris.'+k)}" class="jchk"><input type="checkbox" id="${id('juris.'+k)}" data-k="juris.${k}" ${u.juris[k]?'checked':''}>${esc(JN[k])}</label>`).join('')}</fieldset>`).join('')}
 <fieldset class="jgrp"><legend>Your own locations</legend><div class="jown">${(u.jx||[]).map((x,i)=>`<div class="jrow"><input id="${id(`jx.${i}.n`)}" data-k="jx.${i}.n" value="${esc(x.n)}" maxlength="60" placeholder="e.g. Ohio, Brazil, Singapore" aria-label="Location ${i+1}"><input id="${id(`jx.${i}.note`)}" data-k="jx.${i}.note" value="${esc(x.note)}" maxlength="300" placeholder="What applies, from your legal team (optional)" aria-label="What applies in location ${i+1}"><button class="btn alt sm" data-act="delrow" data-l="jx" data-i="${i}" aria-label="Remove location ${i+1}">Remove</button></div>`).join('')}</div><button class="btn ghost sm" data-act="addrow" data-l="jx">+ Add a location</button></fieldset>
-<div data-c="law" style="margin-top:12px"></div><p class="note">Rules as of Dec 2026, summarized from public sources. Not legal advice: confirm with your legal team.</p></div>
+<div data-c="law" style="margin-top:12px"></div><p class="note">Each summary links to its primary source and was last checked on ${esc(dstr(Date.parse(LAW_CHECKED+'T12:00:00')))}. Laws change: not legal advice, so confirm with your legal team.</p></div>
 ${gateCard(u,'r')}`,
 o:u=>`
 <div class="card"><h3>Weekly pilot log</h3><div data-c="opsum"></div>
@@ -320,13 +284,14 @@ function md(u){
   `## Value, year one`,`- Recruiter time: ${usd(r.vTime)}`,`- Faster hiring: ${usd(r.vSpeed)}`,`- Hard savings: ${usd(r.vOther)}`,`- Total cost: ${usd(r.cost)}`,`- Basis: ${estInfo(u).l}`,`- Net value: ${usd(r.net)} · ROI ${r.roi==null?'–':fmt(r.roi*100,0)+'%'} · Payback ${r.payback==null?'–':fmt(r.payback,1)+' months'}`,'',
   `## Baseline`,u.bl?.locked?`- Locked at ${fmt(u.bl.locked.v)} ${k.u} (version ${u.bl.locked.ver}, ${u.bl.locked.at})${u.bl.locked.n?`, n = ${u.bl.locked.n}`:''}${u.bl.locked.src?`, source: ${u.bl.locked.src}`:''}`:'- Not locked yet','',
   `## Breakdown`,...[1,2].map(w=>`- Wave ${w}: `+((u.bd?.items||[]).filter(i=>+i[4]===w&&String(i[1]).trim()).map(i=>`${LENS[i[0]].n}: ${i[1]}`).join('; ')||'none')),'',
+  `## Measures agreed before results`,u.kpiLock?`- Locked when the pilot started (${dstr(u.kpiLock.at)}): target ${fmt(num(u.kpiLock.target))} ${k.u}, pass mark ${fmt(num(u.kpiLock.thr),0)}%, at least ${rulesOf(u).minWeeks} weeks and ${rulesOf(u).adopt}% active users`:'- Not locked yet',...(u.kpiLog||[]).filter(x=>x.kind!=='lock').map(x=>`- ${dstr(x.at)}: ${x.kind==='unlock'?'unlocked, reason: '+x.reason:'locked again'+(x.diff?' ('+x.diff+')':'')}`),`- Confidence: ${confText(r.conf)}`,'',
   `## Compliance locations`,`- ${[...Object.keys(JN).filter(j=>u.juris?.[j]).map(j=>JN[j]),...(u.jx||[]).map(x=>String(x.n||'').trim()).filter(Boolean)].join(', ')||'None selected'}`,'',
   `## Stage gates`,...ST.map(s=>`- ${s.n}: ${r.prog[s.k][0]} of ${r.prog[s.k][1]} checks`),'',`Generated with PROVES - Your AI Playbook for Recruitment${u.sample?' (worked example, sample numbers)':''}.`];
   return L.join('\n');
 }
 /* ---------- views ---------- */
 function startView(){
-  return `<div class="labhead"><div><h1>Start from a template</h1><p class="goal">Or pick a proven idea in the <button class="link" data-act="view" data-v="lab">Idea Lab</button>.</p></div></div>
+  return `<div class="labhead"><div><h1>Start from a template</h1><p class="goal">Or pick an idea with a published result in the <button class="link" data-act="view" data-v="lab">Idea Lab</button>.</p></div></div>
 <div class="card"><div class="row"><label for="newplat" style="min-width:260px">Platform<select id="newplat">${Object.entries(PLAT).map(([k,n])=>`<option value="${k}" ${k===myPlat()?'selected':''}>${esc(n)}</option>`).join('')}</select></label><button class="btn ghost" data-act="example">See a worked example</button></div></div>
 <div class="ideas">${T.map(t=>`<div class="idea"><span class="chip" style="align-self:flex-start">${t.kpi[2]==='down'?'Lower is better':'Higher is better'}</span><h3>${esc(t.n)}</h3><p>${esc(t.kpi[0])}</p><p class="note">${esc(featureOn(t.id,myPlat()||'other'))}</p><button class="btn sm" data-act="new" data-t="${t.id}">Start this one</button></div>`).join('')}</div>`;
 }
@@ -337,11 +302,15 @@ function portfolio(){
   const out=rows.map(x=>({Use_case:x.u.name,Platform:PLAT[x.u.plat],Stage:x.st.n,Priority:x.r.score,KPI_change:pct(x.r.impRef),Net_value:usd(x.r.net),Value_basis:estInfo(x.u).l,Recommendation:x.r.dec[0]}));
   window.__rows=out;
   return `<h2 class="sr">Portfolio</h2>
-<div class="card"><div class="kpis"><div><span>Use cases</span><b>${ucs.length}</b></div><div><span>Ready for or in production</span><b>${rows.filter(x=>x.r.dec[0]==='Go to production').length}</b></div><div><span>Proven net value, year one</span><b>${usd(tot)}</b></div></div>${rows.some(x=>estState(x.u)==='default'||estState(x.u)==='stale')?`<p class="note" style="margin:10px 0 0">Some net values below use default or out-of-date assumptions. Open each label to update it.</p>`:''}</div>
+<div class="card"><div class="kpis"><div><span>Use cases</span><b>${ucs.length}</b></div><div><span>Ready for or in production</span><b>${rows.filter(x=>x.r.dec[0]==='Go to production').length}</b></div><div><span>Projected net value, year one <span class="note">use cases ready for production</span></span><b>${usd(tot)}</b></div></div>${rows.some(x=>estState(x.u)==='default'||estState(x.u)==='stale')?`<p class="note" style="margin:10px 0 0">Some net values below use default or out-of-date assumptions. Open each label to update it.</p>`:''}</div>
 <div class="card scroll"><table class="stack" id="ptable"><thead><tr><th>Use case</th><th>Platform</th><th>Current stage</th><th>Priority</th><th>KPI change</th><th>Net value</th><th>Recommendation</th></tr></thead><tbody>${rows.map(x=>`<tr><td><a href="#" data-act="open" data-id="${esc(x.u.id)}">${esc(x.u.name)}</a></td><td>${esc(PLAT[x.u.plat])}</td><td>${esc(x.st.n)}</td><td>${x.r.score}</td><td>${pct(x.r.impRef)}</td><td>${usd(x.r.net)}${estTip(x.u,{small:true})}</td><td><span class="pill ${x.r.dec[1]}">${esc(x.r.dec[0])}</span></td></tr>`).join('')}</tbody></table></div>`;
 }
 function scorecard(u){
-  return `<h2>Scorecard</h2>${u.sample?'<p class="sample">Worked example with sample numbers</p>':''}<div data-c="decision"></div><div class="card"><div class="row" style="margin-bottom:12px"><button class="btn" data-act="copymd">Copy as Markdown</button><button class="btn ghost" data-act="dl">Download .md file</button><span class="note" id="cpmsg"></span></div><div data-c="md"></div></div>`;
+  return `<h2>Scorecard</h2>${u.sample?'<p class="sample">Worked example with sample numbers</p>':''}<div data-c="decision"></div><div class="card"><div class="row" style="margin-bottom:12px"><button class="btn" data-act="copymd">Copy as Markdown</button><button class="btn ghost" data-act="dl">Download .md file</button><span class="note" id="cpmsg"></span></div><div data-c="md"></div></div>${mode==='cloud'?`<div class="card" id="histcard"><h3>Change history <span class="note">who changed which number, and when</span></h3><p class="note" style="margin:0 0 10px">Recorded by the server for signed-in teams. Edits by the same person within five minutes are grouped.</p><div id="histbody"><button class="btn ghost sm" data-act="loadhist">Show the change history</button></div></div>`:''}`;
+}
+function histHtml(list){
+  if(!list.length)return '<p class="note">No saved changes yet.</p>';
+  return `<ul class="hist">${list.map(e=>`<li><div class="histh"><b>${esc(new Date(e.at).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</b> · ${esc(e.by||'')}</div><ul>${e.changes.slice(0,12).map(c=>`<li>${esc(c.f)}: ${c.from==='–'?'':`<span class="from">${esc(c.from)}</span> → `}<span class="to">${esc(c.to)}</span></li>`).join('')}${e.changes.length>12?`<li class="note">and ${e.changes.length-12} more</li>`:''}</ul></li>`).join('')}</ul>`;
 }
 async function teamView(m){
   if(mode!=='cloud'){m.innerHTML=`<h2>Team</h2><p class="goal">Teams need an account. You are working in this browser only.</p>${CFG?'<button class="btn mag" data-act="signin">Sign in</button>':''}`;return}
@@ -411,7 +380,7 @@ const myPlat=()=>LS.get('proves:plat')||'';
 const featureOn=(tplId,plat)=>{const t=T.find(x=>x.id===tplId)||T[0];return t.f[plat]||t.f.other};
 const blank=()=>({src:'ats',report:'',from:'',to:'',vals:'',med:'',p25:'',p75:'',n:'',missing:'',dup:'',outl:'',holiday:0,comps:[{n:'',count:'',med:''}],pick:-1,locked:null,versions:[]});
 const bdFrom=id=>{const b=BD[id]||BD.sched;return {steps:b.steps.map(s=>[...s]),share:{...b.share},items:b.items.map(i=>[...i])}};
-function ensure(u){u.bd=u.bd||bdFrom(u.tpl);u.bl=u.bl||blank();u.juris=u.juris||{};u.jx=Array.isArray(u.jx)?u.jx:[];return u}
+function ensure(u){u.bd=u.bd||bdFrom(u.tpl);u.bl=u.bl||blank();u.juris=u.juris||{};u.jx=Array.isArray(u.jx)?u.jx:[];if(!u.kpiLock&&pilotStarted(u)){u.kpiLock={at:u.sample?Date.parse('2026-08-03'):Date.now(),...lockSnapshot(u)};u.kpiLog=u.kpiLog||[{kind:'lock',at:u.kpiLock.at}]}return u}
 function totals(r){return ST.reduce((a,s)=>[a[0]+r.prog[s.k][0],a[1]+r.prog[s.k][1]],[0,0])}
 function nextStep(u,r){
   if(!u.pop)return{k:'p',text:'Name the pilot population'};
@@ -458,7 +427,7 @@ function lane(u,L){
 function bdPanel(u){
   const b=u.bd;
   return `<div class="stagehead"><b class="L" style="background:var(--int);color:var(--onint)">B</b><div><h2>Break it down</h2><p class="goal">What should a rule, a model and a connection each do?</p></div></div>
-<p class="ev">On ${esc(PSHORT[u.plat])}: <b>${esc(featureOn(u.tpl,u.plat))}</b></p>
+<p class="ev">On ${esc(PSHORT[u.plat])}: <b>${esc(featureOn(u.tpl,u.plat))}</b> ${u.plat==='other'?'':`<span class="vnote" title="PROVES’s closest match on this platform, not a vendor statement">closest match · confirm with your vendor</span>`}</p>
 <div class="card"><h3>Today's process <span class="note">each step and how long it takes</span></h3><div class="proc" role="list">${b.steps.length?`<div class="ph" aria-hidden="true"><span>Step</span><span>What happens</span><span>How long</span><span></span></div>`:''}${b.steps.map((s,i)=>`<div class="s" role="listitem"><b class="n">${i+1}</b><input id="${id(`bd.steps.${i}.0`)}" data-k="bd.steps.${i}.0" value="${esc(s[0])}" placeholder="e.g. Check calendars" aria-label="Step ${i+1}: what happens"><input id="${id(`bd.steps.${i}.1`)}" data-k="bd.steps.${i}.1" value="${esc(s[1])}" placeholder="e.g. 20 min" aria-label="Step ${i+1}: how long it takes"><button class="link" data-act="delstep" data-i="${i}" aria-label="Remove step ${i+1}"><span class="rmt">Remove</span><span class="rmx" aria-hidden="true">×</span></button></div>`).join('')}</div><button class="btn ghost sm" data-act="addstep" style="margin-top:10px">+ Step</button></div>
 <div class="sparks" style="margin:16px 0"><div><i style="background:var(--act)"></i><span><b>Automation:</b> ${LENS.auto.q}</span></div><div><i style="background:var(--pass)"></i><span><b>AI:</b> ${LENS.ai.q}</span></div><div><i style="background:var(--int)"></i><span><b>Integration:</b> ${LENS.int.q}</span></div></div>
 <div class="lanes">${['auto','ai','int'].map(L=>lane(u,L)).join('')}</div>
@@ -510,8 +479,8 @@ C.blmatch=u=>{const s=blCalc(u);if(s.best<0)return '';const c=u.bl.comps[s.best]
 /* Idea Lab */
 function ideaCard(it,plat){
   const mine=plat&&plat!=='other'&&it.plat===plat,added=ucs.some(u=>u.idea===it.id);
-  const tr=plat&&!mine?`<p class="note" style="font-size:13px">On ${esc(PSHORT[plat])}: ${esc(featureOn(it.tpl,plat))}</p>`:'';
-  return `<div class="idea ${added?'added':''}"><div class="row" style="gap:6px">${it.lens.map(l=>`<span class="tag ${l}">${LENS[l].n}</span>`).join('')}${mine?'<span class="chip" style="margin-left:auto;background:var(--card2)">Proven on '+esc(PSHORT[plat])+'</span>':''}</div><h3>${esc(it.t)}</h3><div class="who">${esc(JOURNEY.find(j=>j[0]===it.step)[1])} · ${esc(it.who)} · ${esc(PSHORT[it.plat])}</div><p>${esc(it.proof)}</p>${tr}${it.kind==='comm'?`<p class="note" style="font-size:13px;margin:0"><span class="pill ${it.status==='approved'?'ok':'mid'}">${it.status==='approved'?'Community':'Waiting for review'}</span></p>`:''}${it.orgs?`<p class="note" style="font-size:13px;margin:0">Added by ${it.orgs} team${it.orgs>1?'s':''}</p>`:''}${it.src?`<a class="src" href="${esc(it.src)}" target="_blank" rel="noopener noreferrer">Source</a>`:'<span class="note" style="font-size:13px">No public source yet</span>'}<button class="btn ${added?'ghost':''} sm" data-act="addidea" data-id="${esc(it.id)}">${added?'In your pipeline':'+ Add to pipeline'}</button></div>`;
+  const tr=plat&&!mine?`<p class="note" style="font-size:13px">On ${esc(PSHORT[plat])}: ${esc(featureOn(it.tpl,plat))} ${plat==='other'?'':`<span class="vnote" title="PROVES’s closest match on this platform, not a vendor statement">closest match · confirm with your vendor</span>`}</p>`:'';
+  return `<div class="idea ${added?'added':''}"><div class="row" style="gap:6px">${it.lens.map(l=>`<span class="tag ${l}">${LENS[l].n}</span>`).join('')}${mine?'<span class="chip" style="margin-left:auto;background:var(--card2)">Reported on '+esc(PSHORT[plat])+'</span>':''}</div><h3>${esc(it.t)}</h3><div class="who">${esc(JOURNEY.find(j=>j[0]===it.step)[1])} · ${esc(it.who)} · ${esc(PSHORT[it.plat])}</div><p>${esc(it.proof)}</p>${tr}${it.kind==='comm'?`<p class="note" style="font-size:13px;margin:0"><span class="pill ${it.status==='approved'?'ok':'mid'}">${it.status==='approved'?'Community':'Waiting for review'}</span></p>`:''}${it.orgs?`<p class="note" style="font-size:13px;margin:0">Added by ${it.orgs} team${it.orgs>1?'s':''}</p>`:''}${it.src?`<a class="src" href="${esc(it.src)}" target="_blank" rel="noopener noreferrer">Source</a> <span class="skind ${it.kind==='comm'?'comm':(it.sk||srcKind(it))}" title="Who published this result">${it.kind==='comm'?'Community-submitted source':SRC_KIND[it.sk||srcKind(it)]}</span>`:'<span class="note" style="font-size:13px">No public source yet</span>'}<button class="btn ${added?'ghost':''} sm" data-act="addidea" data-id="${esc(it.id)}">${added?'In your pipeline':'+ Add to pipeline'}</button></div>`;
 }
 function funnel(){
   const rs=ucs.map(u=>({u,r:calc(u)}));
@@ -574,9 +543,9 @@ ${r.amb?`<p class="note" style="margin:8px 0 0">“Screening” could mean fixed
 <button class="btn sm" data-act="ptstart" style="margin-top:12px;width:100%" ${r.vague&&!Object.keys(lab.pt.q).length?'disabled':''}>Start as a use case</button>`;
 }
 function ptTile(){
-  return `<div class="tile pt"><span>Pressure-test an idea</span><p style="margin:4px 0 10px">Type it in one line. See if it needs automation, AI or integration.</p>
+  return `<div class="tile pt"><span>Pressure-test an idea</span><p style="margin:4px 0 10px">Type it in one line for a first guess: automation, AI or integration. <span class="note" style="font-size:12px">Rule-based keyword check, not AI. Answer the three questions to confirm.</span></p>
 <textarea id="pt-text" rows="2" maxlength="300" placeholder="e.g. Rank applicants and invite the top 10 to self-schedule" aria-label="Your idea in one line">${esc(lab.pt.text)}</textarea>
-<div id="pt-out" aria-live="polite">${ptOut()}</div><p class="note" style="font-size:12px;margin:10px 0 0">Runs in your browser. Nothing you type is sent anywhere.</p></div>`;
+<div id="pt-out" aria-live="polite">${ptOut()}</div><p class="note" style="font-size:12px;margin:10px 0 0">Runs in your browser. Nothing you type is sent anywhere. <button class="link" data-act="view" data-v="method">How it works</button></p></div>`;
 }
 function ptStart(){
   const r=ptRun();if(!r)return;
@@ -598,13 +567,13 @@ function labView(){
   const all=allIdeas(),list=all.filter(pass).sort((a,b)=>(b.plat===plat)-(a.plat===plat));
   const cnt=s=>all.filter(i=>i.step===s&&(!lab.lens.length||i.lens.some(l=>lab.lens.includes(l)))).length;
   const mineN=list.filter(i=>i.plat===plat).length;
-  return `<div class="labhead"><div><h1>Idea Lab</h1><p class="goal">Proven ideas for <b style="color:var(--ink)">${esc(PSHORT[plat])}</b> first, then wins from other platforms, translated to yours. <button class="link" data-act="changeplat">Change platform</button></p></div>
+  return `<div class="labhead"><div><h1>Idea Lab</h1><p class="goal">Published ideas for <b style="color:var(--ink)">${esc(PSHORT[plat])}</b> first, then wins from other platforms, translated to yours. <button class="link" data-act="changeplat">Change platform</button></p></div>
 <div class="filters">${['auto','ai','int'].map(l=>`<button class="f ${l} ${lab.lens.includes(l)?'on':''}" data-act="lens" data-l="${l}" aria-pressed="${lab.lens.includes(l)}">${LENS[l].n}</button>`).join('')}</div></div>
 <div class="journey"><span class="note">The hiring journey · pick a step</span><ol>${JOURNEY.map(([k,n])=>{const c=cnt(k);return `<li class="${lab.step===k?'on':''} ${c?'has':'zero'}"><button data-act="step" data-s="${k}" aria-pressed="${lab.step===k}"><span class="n">${c}</span><span>${n}</span></button></li>`}).join('')}</ol></div>
-<div class="lab"><div><p class="note" style="margin:0 0 10px">${list.length} ideas · ${mineN} proven on ${esc(PSHORT[plat])}${lab.step||lab.lens.length?' · <button class="link" data-act="clearf">Clear filters</button>':''}</p><div class="ideas">${list.map(it=>ideaCard(it,plat)).join('')||'<p class="note">No ideas match. Clear a filter, or suggest one.</p>'}</div></div>
+<div class="lab"><div><p class="note" style="margin:0 0 10px">${list.length} ideas · ${mineN} reported on ${esc(PSHORT[plat])}${lab.step||lab.lens.length?' · <button class="link" data-act="clearf">Clear filters</button>':''}</p><div class="ideas">${list.map(it=>ideaCard(it,plat)).join('')||'<p class="note">No ideas match. Clear a filter, or suggest one.</p>'}</div></div>
 <div class="side">${ptTile()}<div class="tile"><span style="margin-bottom:10px">From idea to production</span>${funnel()}<button class="btn ink sm" data-act="scoreideas" style="margin-top:14px;width:100%">Score my ideas</button></div>
 <div class="sparks"><span class="note">Spark questions</span>${['auto','ai','int'].map(l=>`<div><i style="background:var(--${l==='auto'?'act':l==='ai'?'pass':'int'})"></i><span>${LENS[l].q}</span></div>`).join('')}</div>
-<div class="tile"><span>Have a proven win?</span><p style="margin:6px 0 10px">Share it with a public source and it can join the library.</p><button class="btn ghost sm" data-act="suggest">Suggest an idea</button></div>
+<div class="tile"><span>Have a published win?</span><p style="margin:6px 0 10px">Share it with a public source and it can join the library.</p><button class="btn ghost sm" data-act="suggest">Suggest an idea</button></div>
 <button class="btn ghost" data-act="view" data-v="start">Start from a blank template</button></div></div>`;
 }
 function burst(text){
@@ -620,8 +589,8 @@ async function loadComm(force){
   if(mode!=='cloud'||(comm.loaded&&!force))return;
   try{const r=await api('GET','/ideas');comm={ideas:r.ideas||[],adopted:r.adopted||{},loaded:true};if(view==='lab')render()}catch(e){comm.loaded=true}
 }
-const allIdeas=()=>IDEAS.map(i=>({...i,kind:'lib',orgs:comm.adopted[i.id]||0})).concat(comm.ideas.filter(i=>i.status==='approved'||i.mine).map(i=>({...i,kind:'comm',tpl:STEP_TPL[i.step]||'screen'})));
-const NOTICE_IDEAS='Ideas summarize public, linked sources. Figures are as each source reported them and are not verified by PROVES. No vendor named here endorses or is affiliated with this tool.';
+const allIdeas=()=>IDEAS.map(i=>({...i,sk:srcKind(i),kind:'lib',orgs:comm.adopted[i.id]||0})).concat(comm.ideas.filter(i=>i.status==='approved'||i.mine).map(i=>({...i,kind:'comm',tpl:STEP_TPL[i.step]||'screen'})));
+const NOTICE_IDEAS=(()=>{const c={};IDEAS.forEach(x=>c[srcKind(x)]=(c[srcKind(x)]||0)+1);const PL={vendor:['vendor case study','vendor case studies'],vendorfig:['vendor figure or study','vendor figures or studies'],customer:['customer’s own account','customers’ own accounts'],research:['independent study','independent studies']};const mix=Object.keys(SRC_KIND).filter(k=>c[k]).map(k=>`${c[k]} ${PL[k][c[k]>1?1:0]}`).join(', ');return `Ideas summarize public, linked sources: ${mix}. Most results are published by the software vendor, so treat them as claims to test in your own pilot. Figures are as each source reported them and are not verified by PROVES. No vendor named here endorses or is affiliated with this tool.`})();
 function suggestForm(){
   const p=myPlat()||'other';
   return `<div class="card" id="suggest"><h3>Suggest an idea <span class="note">reviewed by maintainers before anyone else sees it</span></h3>
@@ -646,9 +615,47 @@ function reviewList(){
   if(!me?.admin||!pend.length)return '';
   return `<div class="card"><h3>Submissions to review <span class="note">${pend.length} waiting · submitter details are visible to maintainers only</span></h3>${pend.map(i=>`<div class="item" style="margin-bottom:10px"><div class="row" style="gap:6px">${i.lens.map(l=>`<span class="tag ${l}">${LENS[l].n}</span>`).join('')}<span class="note">${esc(i.email||'')}</span></div><b>${esc(i.t)}</b><span class="note">Shown as: ${esc(i.who)}${i.src?` · <a href="${esc(i.src)}" target="_blank" rel="noopener">source</a>`:' · no source'}</span><p style="margin:0">${esc(i.proof)}</p><div class="row"><button class="btn sm" data-act="reviewidea" data-id="${esc(i.id)}" data-s="approved">Approve</button><button class="btn ghost sm" data-act="reviewidea" data-id="${esc(i.id)}" data-s="declined">Decline</button></div></div>`).join('')}</div>`;
 }
+/* ---------- method: every rule PROVES uses, and where it comes from ---------- */
+function methodView(){
+  const B={src:['Published source','ok'],std:['Standard statistics','ok'],conv:['PROVES convention','mid'],you:['Your input','mid']};
+  const row=(rule,val,basis,note,ch)=>`<tr><td><b>${rule}</b></td><td>${val}</td><td><span class="pill ${B[basis][1]}">${B[basis][0]}</span></td><td>${note}</td><td>${ch}</td></tr>`;
+  const ff='<a href="https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XIV/part-1607/section-1607.4" target="_blank" rel="noopener noreferrer">29 CFR 1607.4(D)</a>';
+  return `<div class="labhead"><div><h1>Method</h1><p class="goal">Every rule PROVES uses to score, check and decide, and what it is based on.</p></div></div>
+<div class="card"><h3>How to read this page</h3><p>Some rules come from a <b>published source</b> or <b>standard statistics</b>. Others are <b>PROVES conventions</b>: sensible starting points, not research findings. Conventions are labelled so you can explain them, and the ones that affect a decision can be changed for each use case before the pilot starts. They then lock with the target, so nobody can move the bar after results come in.</p></div>
+<div class="card scroll"><h3>Deciding on a pilot</h3><table class="stack method"><thead><tr><th>Rule</th><th>Default</th><th>Basis</th><th>Why</th><th>Can you change it?</th></tr></thead><tbody>
+${row('Pass mark','Set per use case (template suggestion, for example 50% better)','you','Agreed with the sponsor before the pilot, so success is defined in advance.','Yes, until the first pilot result. Then it locks; changes need a recorded reason.')}
+${row('Weeks of results before a decision',RULES_D.minWeeks+' weeks','conv','Covers about two weeks of ramp-up plus four steady weeks.','Yes, per use case. Locks at pilot start.')}
+${row('Result window','Last 4 weeks averaged','conv','Leaves out the ramp-up weeks, when people are still learning the new process.','No')}
+${row('Adoption needed to go live',RULES_D.adopt+'% of pilot users active','conv','A tool most people ignore cannot be judged fairly, and will not deliver value at scale.','Yes, per use case. Locks at pilot start.')}
+${row('Confidence check','Clear if p &lt; 0.05; likely if p &lt; 0.10','std','With a control group: a paired t-test on each week’s pilot-versus-control gap, which also cancels out seasonal swings that hit both groups. Before and after: a one-sample t-test of pilot weeks against the baseline, which cannot rule out seasonal change. “Go to production” needs a clear result.','No')}
+${row('Guardrails','Must not pass the worst acceptable value','you','Stops a faster process that quietly hurts candidates or quality.','Yes, until the pilot starts. Then the limits lock.')}
+</tbody></table></div>
+<div class="card scroll"><h3>Fairness</h3><table class="stack method"><thead><tr><th>Rule</th><th>Default</th><th>Basis</th><th>Why</th><th>Can you change it?</th></tr></thead><tbody>
+${row('Four-fifths screen','Each group’s advance rate is at least 80% of the highest group’s','src',`From the EEOC Uniform Guidelines, ${ff}. It is a screen for possible adverse impact, not a legal finding.`,'No')}
+${row('Small-group warning',`Fewer than ${FAIR_MIN.apps} candidates or ${FAIR_MIN.sel} advanced in a group`,'conv',`The same guideline notes that differences based on small numbers may not be meaningful. Below these counts PROVES warns you and suggests a statistical test.`,'No')}
+</tbody></table></div>
+<div class="card scroll"><h3>Value estimate</h3><table class="stack method"><thead><tr><th>Rule</th><th>Default</th><th>Basis</th><th>Why</th><th>Can you change it?</th></tr></thead><tbody>
+${row('Recruiter time','users × hours saved a week × 48 weeks × cost per hour','conv','48 working weeks allows for holidays and leave. Saved hours count as capacity unless they are redeployed or removed.','The inputs, yes')}
+${row('Faster hiring','days saved per hire × hires × cost of an open role per day','you','Cost of an open role differs by job and business, so it is your number.','Yes')}
+${row('Starting inputs',`${ROI_D.users} users, $${ROI_D.rate} an hour, ${ROI_D.hires.toLocaleString()} hires, $${ROI_D.vac} a day, $${ROI_D.lic.toLocaleString()} license, $${ROI_D.impl.toLocaleString()} implementation`,'conv','Round placeholders so the model shows a number. Every dollar figure is labelled until you replace or confirm them.','Yes, and you should')}
+${row('Review reminder',ROI_REVIEW_DAYS+' days','conv','Volumes, rates and prices drift. Older estimates are marked “Review due”.','No')}
+</tbody></table></div>
+<div class="card scroll"><h3>Prioritizing and starting numbers</h3><table class="stack method"><thead><tr><th>Rule</th><th>Default</th><th>Basis</th><th>Why</th><th>Can you change it?</th></tr></thead><tbody>
+${row('Priority score','Value 30%, volume 20%, measurability 20%, feasibility 20%, low risk 10%. 70+ strong, 50 to 69 viable','conv','Value is weighted highest because a pilot has to be worth running. The score guides the choice; it does not decide anything.','The scores, yes; the weights, no')}
+${row('Template KPI and guardrail numbers','For example 72 hours to schedule, target 12','conv','Written as typical starting points, not taken from research. They are marked “starting suggestion” until replaced or confirmed.','Yes, and you should')}
+${row('Stage timing','About 16 weeks for a first pilot','conv','A typical plan. Adjust to your organization.','It is guidance only')}
+</tbody></table></div>
+<div class="card"><h3>Ideas, sources and tools</h3><ul>
+<li><b>Source types.</b> Each idea shows who published its result: ${Object.values(SRC_KIND).map(x=>x.toLowerCase()).join(', ')}. Most come from vendors, so treat them as claims to test in your own pilot. PROVES checked each figure against its source on ${esc(dstr(Date.parse(LAW_CHECKED+'T12:00:00')))}.</li>
+<li><b>Platform feature names.</b> The product each idea maps to on your platform is PROVES’s closest match, not a vendor statement. Confirm it with your vendor.</li>
+<li><b>Pressure-test an idea.</b> A rule-based first guess that looks for keywords. It does not use AI and it can be wrong; the three questions let you correct it.</li>
+<li><b>Laws.</b> Short summaries with links to the primary source and the date each was checked. Not legal advice.</li></ul>
+<p class="note">The code for every rule is open: see <code>web/calc.js</code> in the repository.</p></div>`;
+}
 function legalView(){
   return `<div class="labhead"><div><h1>Legal and disclosures</h1><p class="goal">Plain-language terms for using PROVES. Last updated 18 December 2026.</p></div></div>
 <div class="card"><h3>Open-source software, provided as is</h3><p>PROVES is free, open-source software under the Apache License 2.0. It is provided “as is”, without warranties or conditions of any kind, and the authors and contributors are not liable for any damages from its use. See the license for the full terms.</p></div>
+<div class="card"><h3>How PROVES calculates and decides</h3><p>Every score, check and decision rule, and whether it comes from a published source, standard statistics or a PROVES convention.</p><button class="btn ghost sm" data-act="view" data-v="method">Open the Method page</button></div>
 ${CFG?.repoUrl?`<div class="card"><h3>Open source on GitHub</h3><p>Anyone can read the code, see how your data is handled, report a problem or suggest an idea.</p><p><a class="btn" href="${esc(CFG.repoUrl)}" target="_blank" rel="noopener noreferrer">Open source on GitHub</a></p></div>`:''}<div class="card"><h3>Not legal, financial or employment advice</h3><p>The playbook, compliance notes, fairness checks and value model are general information to help structure your own work. They are not legal, financial, tax or employment advice. Regulatory notes reflect public sources as of December 2026 and may change. The four-fifths check is a screening heuristic, not a legal determination of adverse impact. Consult qualified counsel before relying on any of it for hiring decisions.</p></div>
 <div class="card"><h3>Ideas, results and sources</h3><p>Ideas in the library summarize publicly available information, such as vendor customer stories, analyst and press coverage, and surveys, and link to each source. Figures are reported as each source published them. PROVES has not verified them, and they are not a promise of results. Your outcomes depend on your data, processes and people.</p></div>
 <div class="card"><h3>No affiliation or endorsement</h3><p>Avature, Workday, SAP, SuccessFactors, SmartRecruiters, HiredScore, Paradox, Joule, Phenom, Eightfold, Ashby, BrightHire, Greenhouse, LinkedIn, Docusign, Zoom and other product and company names are trademarks of their respective owners. They are used only to identify products and published results. PROVES is not affiliated with, sponsored by, or endorsed by any of these companies.</p></div>
@@ -699,7 +706,7 @@ ${extra}
 }
 function signinView(){
   return `<div class="labhead"><div><h1>Recruiting AI, measured.</h1><p class="goal">From idea to production, with proof at every stage.</p></div></div>
-<div class="tiles" style="margin-top:18px"><div><b>6</b><span>stages</span></div><div><b>${IDEAS.length}</b><span>proven ideas</span></div><div><b>3</b><span>lenses: automation, AI, integration</span></div><div><b>$0</b><span>markup</span></div></div>
+<div class="tiles" style="margin-top:18px"><div><b>6</b><span>stages</span></div><div><b>${IDEAS.length}</b><span>ideas with published results</span></div><div><b>3</b><span>lenses: automation, AI, integration</span></div><div><b>$0</b><span>markup</span></div></div>
 <div class="row" style="margin:24px 0"><button class="btn" data-act="signin" ${CFG?'':'disabled'}>Sign in or create an account</button><button class="btn ghost" data-act="local">Try it without an account</button><button class="link" data-act="guide" data-k="start">New here? Take the guided tour</button></div>
 <div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.goal)}</small></div>`).join('')}</div>`;
 }
@@ -713,6 +720,7 @@ function render(){
   const m=$('#main');
   if(view==='signin'){m.innerHTML=signinView();return}
   if(view==='legal'){m.innerHTML=legalView();return}
+  if(view==='method'){m.innerHTML=methodView();return}
   if(view==='guide'){m.innerHTML=guideView();return}
   if(view==='team'){teamView(m);return}
   if(view==='usage'){usageView(m);return}
@@ -732,6 +740,8 @@ function render(){
   outs();
   if(!canEdit())m.querySelectorAll('.panel [data-k],[data-act=addrow],[data-act=delrow],[data-act=additem],[data-act=delitem],[data-act=addstep],[data-act=delstep]').forEach(e=>e.disabled=true);
   if(u.bl.locked&&view==='bl')m.querySelectorAll('.blf [data-k],.blf [data-act]').forEach(e=>e.disabled=true);
+  if(isLocked(u))m.querySelectorAll(LOCK_SEL).forEach(e=>{e.disabled=true;e.title='Locked when the pilot started'});
+  m.querySelectorAll('[data-k^="guards."]').forEach(e=>{const x=e.dataset.k.match(/^guards\.(\d+)\.(base|limit)$/);if(x&&guardIsDefault(u,+x[1],x[2])){e.classList.add('isdflt');e.title='Starting suggestion from the template. Replace it with your own number.'}});
 }
 function outs(){
   const u=U();if(!u)return;ensure(u);const r=calc(u);
@@ -752,6 +762,9 @@ $('#main').addEventListener('input',e=>{
   const before=calc(u).prog;
   setPath(u,p,v);
   if(p.startsWith('sc.'))u.scd=1;
+  if(p.startsWith('log.')&&!u.kpiLock&&pilotStarted(u)){u.kpiLock={at:Date.now(),...lockSnapshot(u)};(u.kpiLog=u.kpiLog||[]).push({kind:'lock',at:u.kpiLock.at});toast('Target, pass mark and guardrail limits are now locked for this pilot.')}
+  if(/^kpi\.(base|target|thr)$/.test(p)){const lab=el.closest('label'),tag=lab?.querySelector('.dflt');if(tag&&!kpiIsDefault(u,p.slice(4)))tag.remove()}
+  if(/^guards\.\d+\.(base|limit)$/.test(p)){const x=p.split('.');el.classList.toggle('isdflt',guardIsDefault(u,+x[1],x[2]))}
   if(p.startsWith('roi.')){u.roiAt=Date.now();const k=p.slice(4),lab=el.closest('label'),tag=lab?.querySelector('.dflt'),d=roiDefaults(u)[k];if(lab&&d!=null){const isD=Number(v)===d;if(!isD&&tag)tag.remove();else if(isD&&!tag&&k!=='other'&&!u.roiOk){const t=document.createElement('span');t.className='dflt';t.title='Placeholder value. Replace it with your own.';t.textContent='default';el.before(t)}}}
   if(p.startsWith('gates.')){const k=p.split('.')[1],a=calc(u).prog[k];if(a[0]===a[1]&&before[k][0]<before[k][1]){const i=ST.findIndex(s=>s.k===k);burst(i<5?`${ST[i].n} complete`:'Fully proven')}}
   if(p==='tpl'){const t=tplOf(u);u.kpi={n:t.kpi[0],u:t.kpi[1],dir:t.kpi[2],base:t.kpi[3],target:t.kpi[4],thr:t.kpi[5]};u.guards=t.g.map(g=>({n:g[0],u:g[1],dir:g[2],base:g[3],limit:g[4],res:''}));u.roi.h=t.h;u.roi.dd=t.dd;u.bd=bdFrom(t.id);save(u);render();return}
@@ -769,6 +782,10 @@ document.addEventListener('click',async e=>{
   else if(a==='open'){cur=b.dataset.id;if(!WS_VIEWS.includes(view))view='p';render();scrollTo({top:0})}
   else if(a==='new'){const t=T.find(x=>x.id===b.dataset.t);add(fromTpl(t,$('#newplat')?.value||myPlat()||'workday'))}
   else if(a==='example'){const ex=b.dataset.v&&ucs.find(x=>x.sample);if(ex){cur=ex.id;view=b.dataset.v;render();scrollTo({top:0})}else add(example(),b.dataset.v||'p')}
+  else if(a==='loadhist'&&u&&mode==='cloud'){const el=$('#histbody');if(!el)return;el.innerHTML='<p class="note">Loading…</p>';try{el.innerHTML=histHtml(await api('GET',`/orgs/${org}/usecases/${encodeURIComponent(u.id)}/history`))}catch(err){el.innerHTML=`<p class="note">Could not load the history: ${esc(err.message)}</p>`}}
+  else if(a==='kpiok'&&u){u.kpiOk=1;fresh();burst('Starting numbers confirmed')}
+  else if(a==='kpiunlock'&&u&&u.kpiLock){const reason=($('#kpi-reason')?.value||'').trim();if(reason.length<10){toast('Write a short reason first, so the change stays explainable.');$('#kpi-reason')?.focus();return}(u.kpiLog=u.kpiLog||[]).push({kind:'unlock',at:Date.now(),reason,before:lockSnapshot(u),...(mode==='cloud'&&me?.email?{by:me.email}:{})});u.kpiLock={...u.kpiLock,open:true};fresh()}
+  else if(a==='kpirelock'&&u&&u.kpiLock){const prev=[...(u.kpiLog||[])].reverse().find(x=>x.kind==='unlock')?.before||u.kpiLock,now=lockSnapshot(u),ch=[];if(String(prev.target)!==String(now.target))ch.push(`target ${fmt(num(prev.target))} → ${fmt(num(now.target))}`);if(String(prev.thr)!==String(now.thr))ch.push(`pass mark ${fmt(num(prev.thr),0)}% → ${fmt(num(now.thr),0)}%`);if(prev.dir!==now.dir)ch.push('direction changed');if(JSON.stringify(prev.limits)!==JSON.stringify(now.limits))ch.push('guardrail limits changed');if(JSON.stringify(prev.rules)!==JSON.stringify(now.rules))ch.push(`decision rules changed`);u.kpiLog.push({kind:'relock',at:Date.now(),diff:ch.join('; '),...(mode==='cloud'&&me?.email?{by:me.email}:{})});u.kpiLock={at:Date.now(),...now};fresh();burst('Locked again')}
   else if(a==='roiok'&&u){u.roiOk=1;u.roiAt=Date.now();fresh();burst('Estimate confirmed')}
   else if(a==='editvalue'){if(b.dataset.id&&b.dataset.id!==cur)cur=b.dataset.id;view='v';render();const c=document.getElementById('valuemodel');if(c){c.scrollIntoView({behavior:'smooth',block:'start'});const f=c.querySelector('label:has(.dflt) input')||c.querySelector('input');setTimeout(()=>f?.focus({preventScroll:true}),400);c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1600)}}
   else if(a==='gtab'){const n=+b.dataset.i;if(n>=0&&n<GUIDE.length){guideTab=n;guideSeen.add(n);render();const t=document.getElementById('gt-'+GUIDE[n].k);t?.focus({preventScroll:true});t?.scrollIntoView({block:'nearest',inline:'center'})}}

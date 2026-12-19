@@ -1,3 +1,8 @@
+/* Fonts are served from this site (SIL Open Font License, see fonts/), so pages make no third-party requests. */
+@font-face{font-family:"Manrope";font-style:normal;font-display:swap;font-weight:200 800;src:url(fonts/manrope-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Manrope";font-style:normal;font-display:swap;font-weight:200 800;src:url(fonts/manrope-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Unbounded";font-style:normal;font-display:swap;font-weight:200 900;src:url(fonts/unbounded-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Unbounded";font-style:normal;font-display:swap;font-weight:200 900;src:url(fonts/unbounded-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* PROVES · Orbit layout, Deep Sea palette */
 :root{color-scheme:dark;
 --bg:#04181d;--card:#0b2a30;--card2:#123a41;--line:#1d4a51;--line2:#2a5a61;
@@ -30,8 +35,8 @@ body[data-mode=signedout] #views{visibility:hidden}
 
 /* layout */
 .page{max-width:1360px;margin:0 auto;padding:8px max(3vw,16px) 90px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px}
-body[data-view=signin] .page,body[data-view=lab] .page,body[data-view=portfolio] .page,body[data-view=team] .page,body[data-view=usage] .page,body[data-view=feedback] .page,body[data-view=guide] .page{grid-template-columns:minmax(0,1fr)}
-body[data-view=signin] aside,body[data-view=lab] aside,body[data-view=portfolio] aside,body[data-view=team] aside,body[data-view=usage] aside,body[data-view=feedback] aside,body[data-view=guide] aside{display:none}
+body[data-view=signin] .page,body[data-view=lab] .page,body[data-view=portfolio] .page,body[data-view=team] .page,body[data-view=usage] .page,body[data-view=feedback] .page,body[data-view=guide] .page,body[data-view=method] .page,body[data-view=legal] .page{grid-template-columns:minmax(0,1fr)}
+body[data-view=signin] aside,body[data-view=lab] aside,body[data-view=portfolio] aside,body[data-view=team] aside,body[data-view=usage] aside,body[data-view=feedback] aside,body[data-view=guide] aside,body[data-view=method] aside,body[data-view=legal] aside{display:none}
 @media(max-width:900px){.page{grid-template-columns:minmax(0,1fr)}}
 aside{align-self:start;position:sticky;top:80px;display:flex;flex-direction:column;gap:10px}
 @media(max-width:900px){aside{position:static}}
@@ -386,3 +391,37 @@ td .estp{min-width:240px}
 #valuemodel.flash{animation:flash 1.6s ease}
 @keyframes flash{0%,100%{box-shadow:none}25%{box-shadow:0 0 0 3px var(--warn)}}
 @media (prefers-reduced-motion:reduce){#valuemodel.flash,.estp{animation:none}}
+
+/* Source type tags */
+.skind{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;vertical-align:1px;background:var(--card2);color:var(--soft);border:1px solid var(--line2)}
+.skind.research{color:var(--good);border-color:color-mix(in srgb,var(--good) 50%,transparent)}
+.skind.customer{color:var(--pass);border-color:color-mix(in srgb,var(--pass) 50%,transparent)}
+.skind.vendorfig{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent)}
+
+/* Starting suggestions, locks, confidence */
+.startnote{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--warn) 10%,var(--card2));border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent)}
+.startnote p{margin:0 0 8px;font-size:14px}
+input.isdflt{border-style:dashed;border-color:color-mix(in srgb,var(--warn) 70%,transparent)}
+.lockbox{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--card2);font-size:14px}
+.lockbox p{margin:0 0 6px}
+.lockbox.open{outline:1.5px solid var(--warn)}
+.lockbox .unlock summary{cursor:pointer;color:var(--pass);font-weight:700;margin-top:4px}
+.lockbox .unlock textarea{min-height:64px}
+.lockbox .unlock .btn{margin-top:8px}
+.lockhist{margin:8px 0 0;padding-left:18px;color:var(--soft);font-size:13px;display:grid;gap:2px}
+.confbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 4px;font-size:14px}
+.warnline{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--warn) 12%,var(--card2));font-size:14px}
+input:disabled,select:disabled{opacity:.7;cursor:not-allowed}
+.lawsrc{margin:8px 0 0;font-size:13px}
+table.method td{vertical-align:top;font-size:14px}table.method td:first-child{min-width:150px}
+.vnote{display:inline-block;font-size:11px;font-weight:600;color:var(--soft);border-bottom:1px dotted var(--soft);margin-left:4px}
+.brand .bname{display:flex;align-items:baseline;gap:10px}
+.brand .bname small{font:600 13px "Manrope",system-ui,sans-serif;letter-spacing:.01em;color:var(--soft);padding-left:10px;border-left:1.5px solid var(--line2);line-height:1.2}
+@media (max-width:600px){.brand .bname{flex-direction:column;gap:2px}.brand .bname small{padding-left:0;border-left:0;font-size:11px}}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.hist>li{background:var(--card2);border-radius:12px;padding:10px 12px}
+.hist .histh{font-size:13px;color:var(--soft);margin-bottom:4px}
+.hist ul{margin:0;padding-left:18px;font-size:14px;display:grid;gap:2px}
+.hist .from{color:var(--soft);text-decoration:line-through}
+.hist .to{font-weight:700}
+.idea .skind{align-self:flex-start;margin-left:0;margin-top:-4px}
