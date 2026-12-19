@@ -274,6 +274,29 @@ footer{max-width:1360px;margin:0 auto;padding:22px max(3vw,16px) 90px;font-size:
 .acct{flex:none;display:flex;gap:10px;align-items:center;font-size:13px;color:var(--soft);white-space:nowrap}
 .acct:empty{display:none}
 .acct .who{max-width:180px;overflow:hidden;text-overflow:ellipsis}
-.acct button{border:1px solid var(--line2);background:none;color:var(--ink);border-radius:999px;padding:8px 14px;font:600 13px var(--body);min-height:36px;cursor:pointer}
+.acct button{border:1px solid var(--line2);background:none;color:var(--ink);border-radius:999px;padding:8px 14px;font:600 13px "Manrope",system-ui,sans-serif;min-height:36px;cursor:pointer}
 .acct button:hover{background:var(--card2)}
 @media(max-width:860px){.acct{margin-left:auto;order:1}#views{order:2}.acct .who{display:none}}
+
+.tile.pt{border:1.5px solid var(--line2)}
+.tile.pt p{font-size:14px;color:var(--ink)}
+#pt-text{width:100%;resize:vertical;min-height:58px;background:var(--bg);color:var(--ink);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font:500 14px/1.45 "Manrope",system-ui,sans-serif}
+#pt-text:focus{outline:2px solid var(--pass);outline-offset:1px}
+.ptex{display:flex;flex-direction:column;gap:6px;margin-top:10px;align-items:flex-start}
+.ptex .link{font-size:13px;text-align:left}
+.ptv{margin:12px 0 8px!important;font-weight:700}
+.ptchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ptc{display:flex;flex-direction:column;align-items:flex-start;border:1.5px dashed var(--line2);border-radius:10px;padding:8px;min-width:0;opacity:.55}
+.ptc b{font:700 13px "Manrope",system-ui,sans-serif!important;margin:0!important}
+.ptc small{font-size:11.5px!important;line-height:1.3;margin-top:2px!important;overflow-wrap:anywhere;color:inherit!important;opacity:.85}
+.ptc.on{opacity:1;border-style:solid}
+.ptc.auto.on{background:var(--act);border-color:var(--act);color:var(--onact)}
+.ptc.ai.on{background:var(--pass);border-color:var(--pass);color:var(--onpass)}
+.ptc.int.on{background:var(--int);border-color:var(--int);color:var(--onint)}
+.ptquiz{margin-top:10px}
+.ptquiz summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--pass)}
+.ptq{margin-top:10px}
+.ptq span{display:block!important;color:var(--ink)!important;font-size:13.5px!important}
+.ptq div{display:flex;gap:6px;margin-top:6px}
+.ptq button{flex:1;border:1px solid var(--line2);background:none;color:var(--ink);border-radius:999px;padding:6px 0;font:600 12.5px "Manrope",system-ui,sans-serif;cursor:pointer}
+.ptq button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
