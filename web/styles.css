@@ -363,3 +363,26 @@ footer{max-width:1360px;margin:0 auto;padding:22px max(3vw,16px) 90px;font-size:
 .btn.try{background:var(--pass);color:var(--onpass)}
 @media (max-width:760px){.gtabs{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-right:16px}}
 @media (max-width:600px){.proc .ph span:first-child{visibility:hidden}}
+
+/* Value estimate labels */
+.est{margin:8px 0 0;font-size:13px}
+.est summary{list-style:none;display:inline-flex;align-items:center;gap:8px;cursor:pointer;border-radius:999px;padding:4px 6px 4px 12px;font-weight:700;min-height:32px;border:1.5px solid currentColor}
+.est summary::-webkit-details-marker{display:none}
+.est .esti{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:currentColor;font:800 12px/1 Georgia,serif;font-style:italic}
+.est .esti{color:inherit}
+.est.ewarn summary{color:var(--warn)} .est.ewarn .esti{color:#2a1d04;background:var(--warn)}
+.est.eok summary{color:var(--good)} .est.eok .esti{color:#04222a;background:var(--good)}
+.est.ewarm summary{color:var(--act)} .est.ewarm .esti{color:var(--onact);background:var(--act)}
+.est summary:focus-visible{outline:2px solid var(--pass);outline-offset:2px}
+.estp{margin-top:8px;background:var(--card2);border:1px solid var(--line2);border-radius:14px;padding:12px 14px;color:var(--ink);font-weight:500;max-width:520px;animation:gin .2s ease}
+.estp p{margin:0 0 8px;font-size:14px}
+.estp .estf{color:var(--soft);font-size:13px}
+.est.sm summary{font-size:12px;min-height:28px;padding:2px 4px 2px 10px}
+.est.sm .esti{width:18px;height:18px;font-size:11px}
+td .est{margin-top:6px}
+td .estp{min-width:240px}
+.dflt{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn);font-size:11px;font-weight:700;vertical-align:1px}
+.calc ul{margin:8px 0;padding-left:18px;display:grid;gap:4px}
+#valuemodel.flash{animation:flash 1.6s ease}
+@keyframes flash{0%,100%{box-shadow:none}25%{box-shadow:0 0 0 3px var(--warn)}}
+@media (prefers-reduced-motion:reduce){#valuemodel.flash,.estp{animation:none}}

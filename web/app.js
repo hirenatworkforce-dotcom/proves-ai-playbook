@@ -177,6 +177,7 @@ const id=p=>'f-'+p.replace(/\./g,'-');
 const inp=(p,lab,v,t='text',x='')=>`<label for="${id(p)}">${lab}<input id="${id(p)}" type="${t}" data-k="${p}" value="${esc(v)}" ${t==='number'?'step="any" inputmode="decimal"':''} ${x}></label>`;
 const sel=(p,lab,v,opts)=>`<label for="${id(p)}">${lab}<select id="${id(p)}" data-k="${p}">${opts.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(v)?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`;
 const ta=(p,lab,v,ph='')=>`<label for="${id(p)}">${lab}<textarea id="${id(p)}" data-k="${p}" placeholder="${esc(ph)}">${esc(v)}</textarea></label>`;
+const roiInp=(u,k,lab)=>{const d=roiDefaults(u)[k],isD=!u.sample&&!u.roiOk&&Number(u.roi[k])===d;return inp('roi.'+k,`${lab}${isD?' <span class="dflt" title="Placeholder value. Replace it with your own.">default</span>':''}`,u.roi[k],'number')};
 const cell=(p,v,t='text')=>`<input id="${id(p)}" type="${t}" data-k="${p}" value="${esc(v)}" ${t==='number'?'step="any" inputmode="decimal"':''} aria-label="${esc(p)}">`;
 function gateCard(u,k,extra=''){
   const g=GATES[k],c=u.gates[k]||[];
@@ -187,7 +188,7 @@ const autoList=a=>`<ul class="checks" style="margin-bottom:10px">${a.map(x=>`<li
 /* computed blocks */
 const C={
   score:(u,r)=>`<div class="row"><span class="big">${r.score}</span><span>out of 100<br><span class="pill ${r.verdict[1]}">${r.verdict[0]}</span></span></div>${quad(u)}`,
-  hyp:(u,r)=>{const t=tplOf(u),k=u.kpi;return `<p class="hyp">If we use ${esc(t.f[u.plat]||t.f.other)} for ${esc(u.pop||'[the pilot population]')}, ${esc(k.n.toLowerCase())} will move from ${esc(fmt(num(k.base)))} to ${esc(fmt(num(k.target)))} ${esc(k.u)} within ${esc(u.weeks||8)} weeks, worth about ${usd(r.net)} a year net of cost.</p>`},
+  hyp:(u,r)=>{const t=tplOf(u),k=u.kpi;return `<p class="hyp">If we use ${esc(t.f[u.plat]||t.f.other)} for ${esc(u.pop||'[the pilot population]')}, ${esc(k.n.toLowerCase())} will move from ${esc(fmt(num(k.base)))} to ${esc(fmt(num(k.target)))} ${esc(k.u)} within ${esc(u.weeks||8)} weeks, worth about ${usd(r.net)} a year net of cost.</p>${estTip(u)}`},
   gate_p:(u,r)=>gnote(r,'p'),gate_r:(u,r)=>gnote(r,'r'),gate_o:(u,r)=>gnote(r,'o'),gate_v:(u,r)=>gnote(r,'v'),gate_e:(u,r)=>gnote(r,'e'),gate_s:(u,r)=>gnote(r,'s'),
   law:u=>{const on=Object.keys(JN).filter(j=>u.juris[j]),own=(u.jx||[]).filter(x=>String(x.n||'').trim());return `${on.map(j=>`<details class="lawx" open><summary>${esc(JN[j])}</summary>${esc(LAW[j])}</details>`).join('')}${own.map(x=>`<details class="lawx own" open><summary>${esc(x.n)} <span class="note">your location</span></summary>${String(x.note||'').trim()?esc(x.note):'PROVES has no summary for this location. Ask your legal team what applies, then note it here.'}</details>`).join('')}${on.length||own.length?'':'<p class="note" style="margin:0 0 8px">Tick where the pilot jobs are, or add your own location, to see what applies.</p>'}<details class="lawx"><summary>Everywhere: ${LAW.all.length} baseline controls</summary><ul>${LAW.all.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`},
   autoO:(u,r)=>autoList(r.autoO),
@@ -197,10 +198,34 @@ const C={
   guardres:(u,r)=>u.guards.map((g,i)=>`<span class="pill ${r.guards[i]==null?'mid':r.guards[i]?'ok':'no'}" style="margin:0 6px 6px 0">${esc(g.n)}: ${r.guards[i]==null?'no result':r.guards[i]?'pass':'breached'}</span>`).join(''),
   fairres:(u,r)=>`<table class="stack"><thead><tr><th>Group</th><th>Selection rate</th><th>Impact ratio</th><th>Four-fifths</th></tr></thead><tbody>${u.fair.map((f,i)=>{const x=r.fair[i];return `<tr><td>${esc(f.g)}</td><td>${x?fmt(x.rate*100,1)+'%':'–'}</td><td>${x?fmt(x.ir,2):'–'}</td><td>${x?`<span class="pill ${x.ir>=0.8?'ok':'no'}">${x.ir>=0.8?'Pass':'Below 0.8'}</span>`:''}</td></tr>`}).join('')}</tbody></table>`,
   roiout:(u,r)=>{const mx=Math.max(r.value,r.cost,1);const b=(l,v,c='')=>`<div><span>${l}</span><i class="${c}" style="width:${Math.max(0,v/mx*100)}%"></i><b>${usd(v)}</b></div>`;
-    return `<div class="kpis" style="margin-bottom:12px"><div><span>Year-one net value</span><b>${usd(r.net)}</b></div><div><span>ROI</span><b>${r.roi==null?'–':fmt(r.roi*100,0)+'%'}</b></div><div><span>Payback</span><b>${r.payback==null?'–':fmt(r.payback,1)+' mo'}</b></div></div><div class="bars">${b('Recruiter time',r.vTime)}${b('Faster hiring',r.vSpeed)}${b('Hard savings',r.vOther)}${b('Total cost',r.cost,'c')}</div><details class="note"><summary>How it is calculated</summary>Time = users × hours saved a week × 48 × rate. Speed = days saved × hires × cost of an open role per day. Recruiter time counts as capacity unless hours are redeployed.</details>`},
+    return `${estTip(u)}<div class="kpis" style="margin:10px 0 12px"><div><span>Year-one net value</span><b>${usd(r.net)}</b></div><div><span>ROI</span><b>${r.roi==null?'–':fmt(r.roi*100,0)+'%'}</b></div><div><span>Payback</span><b>${r.payback==null?'–':fmt(r.payback,1)+' mo'}</b></div></div><div class="bars">${b('Recruiter time',r.vTime)}${b('Faster hiring',r.vSpeed)}${b('Hard savings',r.vOther)}${b('Total cost',r.cost,'c')}</div><details class="note calc"><summary>How it is calculated, with your numbers</summary><ul><li><b>Recruiter time</b> = ${fmt(num(u.roi.users),0)} users × ${fmt(num(u.roi.h))} hours a week × 48 weeks × $${fmt(num(u.roi.rate))} = ${usd(r.vTime)}</li><li><b>Faster hiring</b> = ${fmt(num(u.roi.dd))} days × ${fmt(num(u.roi.hires),0)} hires × $${fmt(num(u.roi.vac))} a day = ${usd(r.vSpeed)}</li><li><b>Other savings</b> = ${usd(r.vOther)}</li><li><b>Cost</b> = $${fmt(num(u.roi.lic),0)} license + $${fmt(num(u.roi.impl),0)} implementation + ${fmt(num(u.roi.ihrs),0)} hours × $${fmt(num(u.roi.rate))} = ${usd(r.cost)}</li><li><b>Net value</b> = ${usd(r.value)} − ${usd(r.cost)} = ${usd(r.net)}</li></ul>Recruiter time counts as capacity unless the hours are redeployed or removed.</details>`},
   decision:(u,r)=>`<div class="decision"><span class="note">Recommendation</span><div class="big"><span class="pill ${r.dec[1]}" style="font-size:inherit;padding:2px 14px">${r.dec[0]}</span></div>${r.why.map(w=>`<p style="margin:4px 0">${esc(w)}</p>`).join('')}</div>`,
   md:u=>`<div class="md" id="mdtext">${esc(md(u))}</div>`
 };
+/* ---------- value estimate labels ---------- */
+const ROI_D={users:20,rate:50,hires:1000,vac:60,other:0,lic:60000,impl:30000,ihrs:300};
+const ROI_REVIEW_DAYS=90;
+const roiDefaults=u=>{const t=tplOf(u);return {...ROI_D,h:t.h,dd:t.dd}};
+const roiLeft=u=>{if(u.roiOk)return [];const d=roiDefaults(u);return Object.keys(d).filter(k=>Number(u.roi?.[k])===d[k]&&k!=='other')};
+const dstr=ms=>new Date(ms).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+function estState(u){
+  if(u.sample)return 'sample';
+  if(!u.roiAt)return 'default';
+  if(roiLeft(u).length)return 'partial';
+  return (Date.now()-u.roiAt)/864e5>ROI_REVIEW_DAYS?'stale':'yours';
+}
+function estInfo(u){
+  const st=estState(u),left=roiLeft(u).length;
+  return {sample:{c:'ewarm',l:'Sample numbers',t:'This is the worked example. Its inputs are made up to show how the value model works. Do not quote this figure.'},
+  partial:{c:'ewarn',l:`Estimate: ${left} of 9 inputs still default`,t:`Some inputs are still placeholders. Replace them, or confirm them if they already match this business unit, before you share the figure.`},
+  default:{c:'ewarn',l:'Estimate: default assumptions',t:`Built from placeholder inputs, not your data: ${u.roi.users} users, $${u.roi.rate} an hour, ${u.roi.hires} hires a year, $${u.roi.vac} a day per open role, a $${Number(u.roi.lic).toLocaleString()} license and $${Number(u.roi.impl).toLocaleString()} to implement. Replace them with this use case's and business unit's numbers before you share the figure.`},
+  yours:{c:'eok',l:`Your estimate · updated ${dstr(u.roiAt)}`,t:`Your team's inputs. Revisit them when scope, volumes or prices change, and at every quarterly value review.`},
+  stale:{c:'ewarn',l:`Review due · last updated ${dstr(u.roiAt)}`,t:`These inputs are more than ${ROI_REVIEW_DAYS} days old. Check them against current volumes, rates and contract prices for this business unit.`}}[st];
+}
+function estTip(u,{small=false}={}){
+  const e=estInfo(u);
+  return `<details class="est ${e.c}${small?' sm':''}"><summary aria-label="${esc(e.l)}: what this number is based on"><span class="estl">${esc(e.l)}</span><span class="esti" aria-hidden="true">i</span></summary><div class="estp" role="note"><p>${esc(e.t)}</p><p class="estf">Net value = recruiter time saved + faster hiring + other savings − cost.</p>${canEdit()&&!u.sample?`<button class="btn sm" data-act="editvalue" data-id="${esc(u.id)}">${['default','partial'].includes(estState(u))?'Update the estimate':'Review the inputs'}</button>`:''}</div></details>`;
+}
 function gnote(r,k){const [d,t]=r.prog[k];return `${d} of ${t} gate checks complete.${d===t?' This stage can close.':''}`}
 function quad(u){
   const s=u.sc,vx=(s.feas+s.meas)/2,vy=(s.value+s.vol)/2,X=20+(vx-1)/4*200,Y=200-(vy-1)/4*180;
@@ -260,11 +285,11 @@ ${u.guards.map((g,i)=>`<tr><td>${esc(g.n)} (${esc(g.u)})</td><td>${esc(fmt(num(g
 ${u.fair.map((f,i)=>`<tr><td>${cell(`fair.${i}.g`,f.g)}</td><td>${cell(`fair.${i}.apps`,f.apps,'number')}</td><td>${cell(`fair.${i}.sel`,f.sel,'number')}</td><td><button class="btn alt sm" data-act="delrow" data-l="fair" data-i="${i}" aria-label="Remove group">Remove</button></td></tr>`).join('')}
 </tbody></table></div><button class="btn alt sm" data-act="addrow" data-l="fair" style="margin:10px 0">Add group</button>
 <div data-c="fairres"></div><p class="note">Under 0.8 = investigate. A screen, not a legal finding.</p></div>
-<div class="card"><h3>Value model</h3><div class="grid">
-${inp('roi.users','Users at full scale',u.roi.users,'number')}${inp('roi.h','Hours saved per user a week',u.roi.h,'number')}${inp('roi.rate','Loaded cost per hour ($)',u.roi.rate,'number')}
-${inp('roi.hires','Hires a year in scope',u.roi.hires,'number')}${inp('roi.dd','Days saved per hire',u.roi.dd,'number')}${inp('roi.vac','Cost of an open role per day ($)',u.roi.vac,'number')}
-${inp('roi.other','Other hard savings a year ($)',u.roi.other,'number','placeholder="agency fees, job ads"')}${inp('roi.lic','Annual license ($)',u.roi.lic,'number')}${inp('roi.impl','One-time implementation ($)',u.roi.impl,'number')}${inp('roi.ihrs','Internal project hours',u.roi.ihrs,'number')}
-</div><div data-c="roiout"></div></div>
+<div class="card" id="valuemodel"><h3>Value model <span class="note">estimate for this use case and business unit</span></h3><p class="note" style="margin:0 0 10px">${u.roiOk?`Inputs confirmed for this business unit. Review them when scope, volumes or prices change.`:`Fields marked <span class="dflt">default</span> still hold a placeholder. Replace them with your own numbers, or confirm them if they already fit.`}</p><div class="grid">
+${roiInp(u,'users','Users at full scale')}${roiInp(u,'h','Hours saved per user a week')}${roiInp(u,'rate','Loaded cost per hour ($)')}
+${roiInp(u,'hires','Hires a year in scope')}${roiInp(u,'dd','Days saved per hire')}${roiInp(u,'vac','Cost of an open role per day ($)')}
+${inp('roi.other','Other hard savings a year ($)',u.roi.other,'number','placeholder="agency fees, job ads"')}${roiInp(u,'lic','Annual license ($)')}${roiInp(u,'impl','One-time implementation ($)')}${roiInp(u,'ihrs','Internal project hours')}
+</div>${canEdit()&&!u.sample?`<button class="btn ghost sm" data-act="roiok" style="margin:4px 0 8px">${u.roiOk?'Confirm again after review':'Confirm these inputs for this business unit'}</button>`:''}<div data-c="roiout"></div></div>
 ${gateCard(u,'v','<div data-c="autoV"></div>')}`,
 e:u=>`
 <div class="card"><h3>Run-state service</h3><div class="grid">
@@ -292,7 +317,7 @@ function md(u){
   `## Result`,`| Measure | Value |`,`| --- | --- |`,`| Baseline | ${fmt(num(k.base))} ${k.u} |`,...(u.design==='control'?[`| Control (last 4 weeks) | ${fmt(r.ctrl)} ${k.u} |`]:[]),`| Pilot (last 4 weeks) | ${fmt(r.pilot)} ${k.u} |`,`| Change vs ${r.refName} | ${pct(r.impRef)} (pass mark ${fmt(num(k.thr),0)}%) |`,`| Weeks logged | ${r.weeks} |`,`| Active users, last 2 weeks | ${r.adopt==null?'–':fmt(r.adopt,0)+'%'} |`,'',
   `## Guardrails`,...u.guards.map((g,i)=>`- ${g.n}: baseline ${fmt(num(g.base))}, limit ${fmt(num(g.limit))}, pilot ${fmt(num(g.res))} — ${r.guards[i]==null?'no result':r.guards[i]?'pass':'breached'}`),'',
   `## Fairness (four-fifths screen)`,...u.fair.map((f,i)=>`- ${f.g}: ${r.fair[i]?fmt(r.fair[i].rate*100,1)+'% advanced, impact ratio '+fmt(r.fair[i].ir,2):'not entered'}`),'',
-  `## Value, year one`,`- Recruiter time: ${usd(r.vTime)}`,`- Faster hiring: ${usd(r.vSpeed)}`,`- Hard savings: ${usd(r.vOther)}`,`- Total cost: ${usd(r.cost)}`,`- Net value: ${usd(r.net)} · ROI ${r.roi==null?'–':fmt(r.roi*100,0)+'%'} · Payback ${r.payback==null?'–':fmt(r.payback,1)+' months'}`,'',
+  `## Value, year one`,`- Recruiter time: ${usd(r.vTime)}`,`- Faster hiring: ${usd(r.vSpeed)}`,`- Hard savings: ${usd(r.vOther)}`,`- Total cost: ${usd(r.cost)}`,`- Basis: ${estInfo(u).l}`,`- Net value: ${usd(r.net)} · ROI ${r.roi==null?'–':fmt(r.roi*100,0)+'%'} · Payback ${r.payback==null?'–':fmt(r.payback,1)+' months'}`,'',
   `## Baseline`,u.bl?.locked?`- Locked at ${fmt(u.bl.locked.v)} ${k.u} (version ${u.bl.locked.ver}, ${u.bl.locked.at})${u.bl.locked.n?`, n = ${u.bl.locked.n}`:''}${u.bl.locked.src?`, source: ${u.bl.locked.src}`:''}`:'- Not locked yet','',
   `## Breakdown`,...[1,2].map(w=>`- Wave ${w}: `+((u.bd?.items||[]).filter(i=>+i[4]===w&&String(i[1]).trim()).map(i=>`${LENS[i[0]].n}: ${i[1]}`).join('; ')||'none')),'',
   `## Compliance locations`,`- ${[...Object.keys(JN).filter(j=>u.juris?.[j]).map(j=>JN[j]),...(u.jx||[]).map(x=>String(x.n||'').trim()).filter(Boolean)].join(', ')||'None selected'}`,'',
@@ -309,11 +334,11 @@ function portfolio(){
   if(!ucs.length)return `<h2 class="sr">Portfolio</h2><p class="goal">No use cases yet.</p>`;
   const rows=ucs.map(u=>{const r=calc(u);const st=ST.find(s=>r.prog[s.k][0]<r.prog[s.k][1])||ST[5];return {u,r,st}});
   const tot=rows.reduce((a,x)=>a+(x.r.dec[0]==='Go to production'||x.st.k==='e'||x.st.k==='s'?x.r.net:0),0);
-  const out=rows.map(x=>({Use_case:x.u.name,Platform:PLAT[x.u.plat],Stage:x.st.n,Priority:x.r.score,KPI_change:pct(x.r.impRef),Net_value:usd(x.r.net),Recommendation:x.r.dec[0]}));
+  const out=rows.map(x=>({Use_case:x.u.name,Platform:PLAT[x.u.plat],Stage:x.st.n,Priority:x.r.score,KPI_change:pct(x.r.impRef),Net_value:usd(x.r.net),Value_basis:estInfo(x.u).l,Recommendation:x.r.dec[0]}));
   window.__rows=out;
   return `<h2 class="sr">Portfolio</h2>
-<div class="card"><div class="kpis"><div><span>Use cases</span><b>${ucs.length}</b></div><div><span>Ready for or in production</span><b>${rows.filter(x=>x.r.dec[0]==='Go to production').length}</b></div><div><span>Proven net value, year one</span><b>${usd(tot)}</b></div></div></div>
-<div class="card scroll"><table class="stack" id="ptable"><thead><tr><th>Use case</th><th>Platform</th><th>Current stage</th><th>Priority</th><th>KPI change</th><th>Net value</th><th>Recommendation</th></tr></thead><tbody>${rows.map(x=>`<tr><td><a href="#" data-act="open" data-id="${esc(x.u.id)}">${esc(x.u.name)}</a></td><td>${esc(PLAT[x.u.plat])}</td><td>${esc(x.st.n)}</td><td>${x.r.score}</td><td>${pct(x.r.impRef)}</td><td>${usd(x.r.net)}</td><td><span class="pill ${x.r.dec[1]}">${esc(x.r.dec[0])}</span></td></tr>`).join('')}</tbody></table></div>`;
+<div class="card"><div class="kpis"><div><span>Use cases</span><b>${ucs.length}</b></div><div><span>Ready for or in production</span><b>${rows.filter(x=>x.r.dec[0]==='Go to production').length}</b></div><div><span>Proven net value, year one</span><b>${usd(tot)}</b></div></div>${rows.some(x=>estState(x.u)==='default'||estState(x.u)==='stale')?`<p class="note" style="margin:10px 0 0">Some net values below use default or out-of-date assumptions. Open each label to update it.</p>`:''}</div>
+<div class="card scroll"><table class="stack" id="ptable"><thead><tr><th>Use case</th><th>Platform</th><th>Current stage</th><th>Priority</th><th>KPI change</th><th>Net value</th><th>Recommendation</th></tr></thead><tbody>${rows.map(x=>`<tr><td><a href="#" data-act="open" data-id="${esc(x.u.id)}">${esc(x.u.name)}</a></td><td>${esc(PLAT[x.u.plat])}</td><td>${esc(x.st.n)}</td><td>${x.r.score}</td><td>${pct(x.r.impRef)}</td><td>${usd(x.r.net)}${estTip(x.u,{small:true})}</td><td><span class="pill ${x.r.dec[1]}">${esc(x.r.dec[0])}</span></td></tr>`).join('')}</tbody></table></div>`;
 }
 function scorecard(u){
   return `<h2>Scorecard</h2>${u.sample?'<p class="sample">Worked example with sample numbers</p>':''}<div data-c="decision"></div><div class="card"><div class="row" style="margin-bottom:12px"><button class="btn" data-act="copymd">Copy as Markdown</button><button class="btn ghost" data-act="dl">Download .md file</button><span class="note" id="cpmsg"></span></div><div data-c="md"></div></div>`;
@@ -419,7 +444,7 @@ C.hero=(u,r)=>{
   const [d,t]=totals(r),nx=nextStep(u,r);
   return `<div class="ws"><div><h1>${esc(u.name)}</h1><div class="chips"><span class="chip">${esc(PSHORT[u.plat])}</span><span class="chip">${esc(tplOf(u).n)}</span>${u.bl?.locked?`<span class="chip">Baseline v${u.bl.locked.ver} locked</span>`:''}${u.sample?'<span class="chip warm">Sample data</span>':''}</div>${dial(u,r)}${keyChips(r)}</div>
 <div class="side"><div class="tile dec ${r.dec[1]==='ok'?'':r.dec[1]}"><span>Decision</span><b>${esc(r.dec[0])}</b></div>
-<div class="tile"><span>Net value, year one</span><b>${usd(r.net)}</b><small>${r.roi==null?'':fmt(r.roi*100,0)+'% ROI'}${r.payback==null?'':' · '+fmt(r.payback,1)+' month payback'}</small></div>
+<div class="tile"><span>Net value, year one</span><b>${usd(r.net)}</b><small>${r.roi==null?'':fmt(r.roi*100,0)+'% ROI'}${r.payback==null?'':' · '+fmt(r.payback,1)+' month payback'}</small>${estTip(u,{small:true})}</div>
 <div class="tile"><span>Progress</span><b>${d}<small style="display:inline;font-size:18px"> / ${t}</small></b><small>gate checks complete</small></div>
 <div class="tile next"><span>Next step · ${esc(vname(nx.k))}</span><p>${esc(nx.text)}</p>${view===nx.k?'':`<button class="btn sm" data-act="ws" data-v="${nx.k}">Open ${esc(vname(nx.k))}</button>`}</div></div></div>
 <div class="subnav"><button class="${view==='bd'?'on':''}" data-act="ws" data-v="bd">Breakdown</button><button class="${view==='bl'?'on':''}" data-act="ws" data-v="bl">Baseline</button><button class="${view==='scorecard'?'on':''}" data-act="ws" data-v="scorecard">Scorecard</button></div>`;
@@ -727,6 +752,7 @@ $('#main').addEventListener('input',e=>{
   const before=calc(u).prog;
   setPath(u,p,v);
   if(p.startsWith('sc.'))u.scd=1;
+  if(p.startsWith('roi.')){u.roiAt=Date.now();const k=p.slice(4),lab=el.closest('label'),tag=lab?.querySelector('.dflt'),d=roiDefaults(u)[k];if(lab&&d!=null){const isD=Number(v)===d;if(!isD&&tag)tag.remove();else if(isD&&!tag&&k!=='other'&&!u.roiOk){const t=document.createElement('span');t.className='dflt';t.title='Placeholder value. Replace it with your own.';t.textContent='default';el.before(t)}}}
   if(p.startsWith('gates.')){const k=p.split('.')[1],a=calc(u).prog[k];if(a[0]===a[1]&&before[k][0]<before[k][1]){const i=ST.findIndex(s=>s.k===k);burst(i<5?`${ST[i].n} complete`:'Fully proven')}}
   if(p==='tpl'){const t=tplOf(u);u.kpi={n:t.kpi[0],u:t.kpi[1],dir:t.kpi[2],base:t.kpi[3],target:t.kpi[4],thr:t.kpi[5]};u.guards=t.g.map(g=>({n:g[0],u:g[1],dir:g[2],base:g[3],limit:g[4],res:''}));u.roi.h=t.h;u.roi.dd=t.dd;u.bd=bdFrom(t.id);save(u);render();return}
   if(p==='plat'||p==='design'){save(u);render();return}
@@ -743,6 +769,8 @@ document.addEventListener('click',async e=>{
   else if(a==='open'){cur=b.dataset.id;if(!WS_VIEWS.includes(view))view='p';render();scrollTo({top:0})}
   else if(a==='new'){const t=T.find(x=>x.id===b.dataset.t);add(fromTpl(t,$('#newplat')?.value||myPlat()||'workday'))}
   else if(a==='example'){const ex=b.dataset.v&&ucs.find(x=>x.sample);if(ex){cur=ex.id;view=b.dataset.v;render();scrollTo({top:0})}else add(example(),b.dataset.v||'p')}
+  else if(a==='roiok'&&u){u.roiOk=1;u.roiAt=Date.now();fresh();burst('Estimate confirmed')}
+  else if(a==='editvalue'){if(b.dataset.id&&b.dataset.id!==cur)cur=b.dataset.id;view='v';render();const c=document.getElementById('valuemodel');if(c){c.scrollIntoView({behavior:'smooth',block:'start'});const f=c.querySelector('label:has(.dflt) input')||c.querySelector('input');setTimeout(()=>f?.focus({preventScroll:true}),400);c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1600)}}
   else if(a==='gtab'){const n=+b.dataset.i;if(n>=0&&n<GUIDE.length){guideTab=n;guideSeen.add(n);render();const t=document.getElementById('gt-'+GUIDE[n].k);t?.focus({preventScroll:true});t?.scrollIntoView({block:'nearest',inline:'center'})}}
   else if(a==='guide'){const n=GUIDE.findIndex(x=>x.k===b.dataset.k);guideTab=n<0?0:n;guideSeen.add(guideTab);view='guide';render();scrollTo({top:0})}
   else if(a==='next'){const i=ST.findIndex(s=>s.k===view);view=i<5?ST[i+1].k:'scorecard';render();toPanel()}
