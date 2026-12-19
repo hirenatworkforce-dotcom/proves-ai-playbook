@@ -635,9 +635,10 @@ ${CFG?.repoUrl?`<div class="card"><h3>Open source on GitHub</h3><p>Anyone can re
 /* ---------- render ---------- */
 function acctBox(){
   const el=$('#acct');if(!el)return;
-  if(mode==='cloud')el.innerHTML=`<span class="who" title="${esc(me?.email||'')}">${esc(me?.email||'')}</span><button data-act="signout">Sign out</button>`;
-  else if(mode==='local'&&CFG)el.innerHTML=`<button data-act="signin">Sign in</button><button data-act="welcome">Welcome page</button>`;
-  else el.innerHTML='';
+  const tour=`<button class="tour${view==='guide'?' on':''}" data-act="guide" data-k="start" ${view==='guide'?'aria-current="page"':''}>Guided tour</button>`;
+  if(mode==='cloud')el.innerHTML=`${tour}<span class="who" title="${esc(me?.email||'')}">${esc(me?.email||'')}</span><button data-act="signout">Sign out</button>`;
+  else if(mode==='local'&&CFG)el.innerHTML=`${tour}<button data-act="signin">Sign in</button><button data-act="welcome">Welcome page</button>`;
+  else el.innerHTML=tour;
 }
 function orgBox(){
   const el=$('#org');
@@ -658,10 +659,10 @@ function guideTry(g){
 }
 function guideView(){
   const i=guideTab,g=GUIDE[i],st=g.stage?ST.find(s=>s.k===g.stage):null,gate=g.stage?GATES[g.stage]:null,nx=GUIDE[i+1];
-  const tabs=`<div class="gtabs" role="tablist" aria-label="Guide topics">${GUIDE.map((x,j)=>`<button role="tab" id="gt-${x.k}" aria-selected="${j===i}" aria-controls="gpanel" tabindex="${j===i?0:-1}" class="${j===i?'on':''}${x.stage?' stg':''}${guideSeen.has(j)&&j!==i?' seen':''}" data-act="gtab" data-i="${j}"><b class="L">${esc(x.L)}</b><span>${esc(x.tn||x.n)}</span></button>`).join('')}</div>`;
+  const tabs=`<div class="gtabs" role="tablist" aria-label="Tour topics">${GUIDE.map((x,j)=>`<button role="tab" id="gt-${x.k}" aria-selected="${j===i}" aria-controls="gpanel" tabindex="${j===i?0:-1}" class="${j===i?'on':''}${x.stage?' stg':''}${guideSeen.has(j)&&j!==i?' seen':''}" data-act="gtab" data-i="${j}"><b class="L">${esc(x.L)}</b><span>${esc(x.tn||x.n)}</span></button>`).join('')}</div>`;
   const extra=g.k==='start'?`<div class="card"><h3>The six stages <span class="note">about 16 weeks for a first pilot</span></h3><div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.w)}</small></div>`).join('')}</div></div>`
     :g.k==='tools'||g.k==='lab'?`<div class="card"><h3>The three lenses <span class="note">how PROVES sorts every idea</span></h3><div class="glens">${['auto','ai','int'].map(L=>`<div class="${L}"><b>${LENS[L].n}</b><span>${esc({auto:'Follows a fixed rule: “when this happens, do that.”',ai:'Reads, judges or writes, like a person would.',int:'Moves data between two systems so nobody retypes it.'}[L])}</span></div>`).join('')}</div></div>`:'';
-  return `<div class="labhead"><div><h1>Guide</h1><p class="goal">Learn PROVES in a few minutes. Pick a topic, or press Next.${mode==='signedout'?' <button class="link" data-act="welcome">Back to welcome</button>':''}</p></div></div>
+  return `<div class="labhead"><div><h1>Guided tour</h1><p class="goal">Learn PROVES in a few minutes. Pick a topic, or press Next.${mode==='signedout'?' <button class="link" data-act="welcome">Back to welcome</button>':''}</p></div></div>
 ${tabs}
 <section class="gpanel" id="gpanel" role="tabpanel" aria-labelledby="gt-${g.k}" tabindex="-1">
 <div class="ghead"><b class="L${g.stage?'':' alt'}">${esc(g.L)}</b><div><h2>${esc(g.n)}</h2><p class="goal">${esc(g.what)}</p><div class="gmeta"><span>⏱ ${esc(st?st.w:g.t)}</span>${gate?`<span>✓ ${gate.length} checks to finish</span>`:''}</div></div></div>

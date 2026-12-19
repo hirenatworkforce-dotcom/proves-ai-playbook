@@ -282,6 +282,9 @@ footer{max-width:1360px;margin:0 auto;padding:22px max(3vw,16px) 90px;font-size:
 .acct .who{max-width:180px;overflow:hidden;text-overflow:ellipsis}
 .acct button{border:1px solid var(--line2);background:none;color:var(--ink);border-radius:999px;padding:8px 14px;font:600 13px "Manrope",system-ui,sans-serif;min-height:36px;cursor:pointer}
 .acct button:hover{background:var(--card2)}
+.acct .tour{border-color:var(--pass);color:var(--pass)}
+.acct .tour::before{content:"▶ ";font-size:10px;vertical-align:1px}
+.acct .tour.on{background:var(--pass);color:var(--onpass)}
 @media(max-width:860px){.acct{margin-left:auto;order:1}#views{order:2}.acct .who{display:none}}
 
 .tile.pt{border:1.5px solid var(--line2)}
