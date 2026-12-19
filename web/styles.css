@@ -425,3 +425,8 @@ table.method td{vertical-align:top;font-size:14px}table.method td:first-child{mi
 .hist .from{color:var(--soft);text-decoration:line-through}
 .hist .to{font-weight:700}
 .idea .skind{align-self:flex-start;margin-left:0;margin-top:-4px}
+.platai{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);padding:14px 18px;margin:0 0 14px}
+.platai summary{cursor:pointer;font-weight:700}
+.platai-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px}
+.platai-g b{font-size:13px;color:var(--pass);text-transform:uppercase;letter-spacing:.05em}
+.platai-g ul{margin:6px 0 0;padding-left:18px;font-size:14px;display:grid;gap:3px}

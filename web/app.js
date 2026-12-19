@@ -559,6 +559,10 @@ function ptStart(){
   if(r.hidden.length&&keep.includes('int'))for(const h of r.hidden)u.bd.items.push(['int','Add '+h,'','M',1]);
   add(u,'bd');toast('Started. Adjust the three lanes next.');
 }
+function platAi(plat){
+  const p=PLAT_AI[plat];if(!p)return '';
+  return `<details class="platai" open><summary>${esc(PSHORT[plat])} AI at a glance <span class="note">in the vendor’s own product names</span></summary><div class="platai-g">${p.groups.map(([h,items])=>`<div><b>${esc(h)}</b><ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div><p class="note" style="margin:8px 0 0">From ${p.src.map(([t,h])=>`<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join(' · ')}. Availability depends on your contract; confirm with ${esc(PSHORT[plat])}.</p></details>`;
+}
 function labView(){
   const plat=myPlat();
   if(!plat)return `<div class="labhead"><div><h1>Idea Lab</h1><p class="goal">First, which recruiting platform do you run? We'll tailor every idea to it.</p></div></div>
@@ -569,7 +573,7 @@ function labView(){
   const mineN=list.filter(i=>i.plat===plat).length;
   return `<div class="labhead"><div><h1>Idea Lab</h1><p class="goal">Published ideas for <b style="color:var(--ink)">${esc(PSHORT[plat])}</b> first, then wins from other platforms, translated to yours. <button class="link" data-act="changeplat">Change platform</button></p></div>
 <div class="filters">${['auto','ai','int'].map(l=>`<button class="f ${l} ${lab.lens.includes(l)?'on':''}" data-act="lens" data-l="${l}" aria-pressed="${lab.lens.includes(l)}">${LENS[l].n}</button>`).join('')}</div></div>
-<div class="journey"><span class="note">The hiring journey · pick a step</span><ol>${JOURNEY.map(([k,n])=>{const c=cnt(k);return `<li class="${lab.step===k?'on':''} ${c?'has':'zero'}"><button data-act="step" data-s="${k}" aria-pressed="${lab.step===k}"><span class="n">${c}</span><span>${n}</span></button></li>`}).join('')}</ol></div>
+${platAi(plat)}<div class="journey"><span class="note">The hiring journey · pick a step</span><ol>${JOURNEY.map(([k,n])=>{const c=cnt(k);return `<li class="${lab.step===k?'on':''} ${c?'has':'zero'}"><button data-act="step" data-s="${k}" aria-pressed="${lab.step===k}"><span class="n">${c}</span><span>${n}</span></button></li>`}).join('')}</ol></div>
 <div class="lab"><div><p class="note" style="margin:0 0 10px">${list.length} ideas · ${mineN} reported on ${esc(PSHORT[plat])}${lab.step||lab.lens.length?' · <button class="link" data-act="clearf">Clear filters</button>':''}</p><div class="ideas">${list.map(it=>ideaCard(it,plat)).join('')||'<p class="note">No ideas match. Clear a filter, or suggest one.</p>'}</div></div>
 <div class="side">${ptTile()}<div class="tile"><span style="margin-bottom:10px">From idea to production</span>${funnel()}<button class="btn ink sm" data-act="scoreideas" style="margin-top:14px;width:100%">Score my ideas</button></div>
 <div class="sparks"><span class="note">Spark questions</span>${['auto','ai','int'].map(l=>`<div><i style="background:var(--${l==='auto'?'act':l==='ai'?'pass':'int'})"></i><span>${LENS[l].q}</span></div>`).join('')}</div>
