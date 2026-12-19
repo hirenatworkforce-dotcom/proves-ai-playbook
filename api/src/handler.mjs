@@ -2,6 +2,7 @@
 // Single DynamoDB table, on-demand billing. Every call is metered per
 // organization so AWS costs can later be shared at cost, by usage.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { diffUseCase, mergeChanges } from './history.mjs';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand,
@@ -30,6 +31,22 @@ export function createHandler({ doc, table, now = () => new Date() }) {
     KeyConditionExpression: 'PK = :p AND begins_with(SK, :s)',
     ExpressionAttributeValues: { ':p': pk, ':s': prefix }, ...extra,
   }).then((o) => o.Items || []);
+
+  // Edit history: one entry per save, with rapid edits by the same person folded together.
+  const HIST_MERGE_MS = 5 * 60 * 1000;
+  const HIST_KEEP_S = 5 * 365 * 24 * 3600;
+  async function recordHistory(ctx, orgId, id, changes, t) {
+    if (!changes.length) return;
+    const by = ctx.email || ctx.sub;
+    const [last] = await query(ctx, `ORG#${orgId}`, `HIST#${id}#`, { ScanIndexForward: false, Limit: 1 });
+    const ttl = Math.floor(Date.parse(t) / 1000) + HIST_KEEP_S;
+    const lifecycle = (c) => c.some((x) => x.f === 'Use case');
+    if (last && last.by === by && !lifecycle(last.changes || []) && !lifecycle(changes) && Date.parse(t) - Date.parse(last.last || last.at) < HIST_MERGE_MS) {
+      await run(ctx, PutCommand, { Item: { ...last, last: t, changes: mergeChanges(last.changes || [], changes), ttl } });
+      return;
+    }
+    await run(ctx, PutCommand, { Item: { PK: `ORG#${orgId}`, SK: `HIST#${id}#${t}#${randomBytes(3).toString('hex')}`, ucId: id, at: t, last: t, by, changes, ttl } });
+  }
 
   async function member(ctx, orgId, min = 'viewer') {
     if (!/^[\w-]{6,64}$/.test(orgId || '')) throw new HttpError(404, 'Organization not found');
@@ -107,6 +124,7 @@ export function createHandler({ doc, table, now = () => new Date() }) {
       if (JSON.stringify(data).length > MAX_UC_BYTES) bad('Use case is too large');
       const version = Number(b.version) || 0;
       const t = now().toISOString();
+      const before = version ? await get(ctx, { PK: `ORG#${orgId}`, SK: `UC#${id}` }) : null;
       try {
         await run(ctx, PutCommand, {
           Item: { PK: `ORG#${orgId}`, SK: `UC#${id}`, id, data, version: version + 1, updatedAt: t, updatedBy: ctx.email || ctx.sub },
@@ -122,11 +140,18 @@ export function createHandler({ doc, table, now = () => new Date() }) {
         }
         throw e;
       }
+      await recordHistory(ctx, orgId, id, version ? diffUseCase(before?.data, data) : [{ f: 'Use case', from: '–', to: 'created' }], t);
       return { id, version: version + 1, updatedAt: t };
+    }],
+    ['GET', /^\/api\/orgs\/([\w-]+)\/usecases\/([\w-]+)\/history$/, async (ctx, b, [orgId, id]) => {
+      await member(ctx, orgId);
+      const items = await query(ctx, `ORG#${orgId}`, `HIST#${id}#`, { ScanIndexForward: false, Limit: 100 });
+      return items.map((i) => ({ at: i.at, last: i.last, by: i.by, changes: i.changes || [] }));
     }],
     ['DELETE', /^\/api\/orgs\/([\w-]+)\/usecases\/([\w-]+)$/, async (ctx, b, [orgId, id]) => {
       await member(ctx, orgId, 'editor');
       await run(ctx, DeleteCommand, { Key: { PK: `ORG#${orgId}`, SK: `UC#${id}` } });
+      await recordHistory(ctx, orgId, id, [{ f: 'Use case', from: 'present', to: 'deleted' }], now().toISOString());
       return { deleted: id };
     }],
     ['GET', /^\/api\/orgs\/([\w-]+)\/usage$/, async (ctx, b, [orgId]) => {

@@ -133,3 +133,35 @@ test('community ideas stay anonymous unless publicly sourced, and adoption is co
   assert.equal((await call(h, 'GET', '/api/ideas', 'bob')).body.adopted['sched-workday'], 1);
   assert.equal((await call(h, 'POST', '/api/ideas/sched-workday/adopt', 'mallory', { orgId: org.id })).status, 403);
 });
+
+test('edit history records who changed which numbers, folding rapid edits together', async () => {
+  const { diffUseCase, mergeChanges } = await import('../src/history.mjs');
+  let clock = new Date('2026-12-19T10:00:00Z');
+  const doc = fakeDoc();
+  const h = createHandler({ doc, table: 't', now: () => clock });
+  const org = (await call(h, 'POST', '/api/orgs', 'alice', { name: 'Acme TA' })).body;
+  const base = { name: 'Scheduling', kpi: { n: 'Time to schedule', base: 72, target: 12, thr: 50 }, roi: { users: 20 }, log: [], gates: { p: [] } };
+  const url = `/api/orgs/${org.id}/usecases/uc1`;
+  assert.equal((await call(h, 'PUT', url, 'alice', { data: base, version: 0 })).body.version, 1);
+  clock = new Date('2026-12-19T10:01:00Z');
+  await call(h, 'PUT', url, 'alice', { data: { ...base, roi: { users: 30 } }, version: 1 });
+  clock = new Date('2026-12-19T10:02:00Z');
+  await call(h, 'PUT', url, 'alice', { data: { ...base, roi: { users: 35 } }, version: 2 });
+  clock = new Date('2026-12-19T11:00:00Z');
+  await call(h, 'PUT', url, 'alice', { data: { ...base, roi: { users: 35 }, kpi: { ...base.kpi, target: 10 } }, version: 3 });
+
+  const hist = (await call(h, 'GET', `${url}/history`, 'alice')).body;
+  assert.equal(hist.length, 3); // created; users 20 -> 35 (two saves folded); target 12 -> 10
+  assert.equal(hist[0].changes[0].f, 'Target');
+  assert.deepEqual([hist[0].changes[0].from, hist[0].changes[0].to], ['12', '10']);
+  const users = hist[1].changes.find((c) => c.f === 'Value model: Users at full scale');
+  assert.deepEqual([users.from, users.to], ['20', '35']);
+  assert.equal(hist[1].by, 'alice@example.com');
+  assert.equal(hist[2].changes[0].to, 'created');
+  assert.equal((await call(h, 'GET', `${url}/history`, 'mallory')).status, 403);
+
+  // the diff speaks in plain words and ignores unchanged fields
+  const d = diffUseCase({ gates: { o: [1] }, log: [{ pilot: 30 }] }, { gates: { o: [1, 1] }, log: [{ pilot: 28 }] });
+  assert.deepEqual(d.map((c) => c.f).sort(), ['Operate checklist item 2', 'Week 1: pilot result']);
+  assert.deepEqual(mergeChanges([{ f: 'x', from: '1', to: '2' }], [{ f: 'x', from: '2', to: '1' }]), []);
+});
