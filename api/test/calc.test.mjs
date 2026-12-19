@@ -153,3 +153,17 @@ test('every idea has a source link and a known source type', () => {
   }
   for (const k of Object.keys(ctx2.JN)) assert.ok(ctx2.LAW_SRC[k]?.length, k);
 });
+
+test('every platform has feature names for every template and an AI-at-a-glance panel with full links', () => {
+  const ctx3 = { module: { exports: {} } };
+  vm.createContext(ctx3);
+  vm.runInContext(readFileSync(new URL('data.js', web), 'utf8') + '\n;globalThis.T=T;globalThis.PLAT=PLAT;globalThis.PLAT_AI=PLAT_AI;globalThis.IDEAS=IDEAS;', ctx3);
+  const plats = Object.keys(ctx3.PLAT).filter((p) => p !== 'other');
+  for (const t of ctx3.T) for (const p of plats) assert.ok(t.f[p], `${t.id} on ${p}`);
+  for (const p of plats) {
+    assert.ok(ctx3.PLAT_AI[p]?.groups?.length, `panel for ${p}`);
+    for (const [, h] of ctx3.PLAT_AI[p].src) assert.match(h, /^https:\/\/[^?]+(\?(?!p=)|$)/, `${p}: ${h}`);
+  }
+  // WordPress-style ?p= short links break for visitors
+  for (const x of ctx3.IDEAS) assert.ok(!/[?&]p=\d/.test(x.src), x.id);
+});
