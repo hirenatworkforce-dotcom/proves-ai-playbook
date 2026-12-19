@@ -16,7 +16,7 @@ function fromTpl(t,plat){
     kpi:{n:t.kpi[0],u:t.kpi[1],dir:t.kpi[2],base:t.kpi[3],target:t.kpi[4],thr:t.kpi[5]},
     guards:t.g.map(g=>({n:g[0],u:g[1],dir:g[2],base:g[3],limit:g[4],res:''})),
     design:'control',reqs:'',users:'',weeks:8,start:today(),
-    juris:{nyc:false,il:false,ca:false,co:false,eu:false},
+    juris:Object.fromEntries(Object.keys(JN).map(k=>[k,false])),jx:[],
     gates:{p:[],r:[],o:[],v:[],e:[],s:[]},
     log:[],fair:[{g:'Group A',apps:'',sel:''},{g:'Group B',apps:'',sel:''}],
     roi:{users:20,h:t.h,rate:50,hires:1000,dd:t.dd,vac:60,other:0,lic:60000,impl:30000,ihrs:300},
@@ -189,7 +189,7 @@ const C={
   score:(u,r)=>`<div class="row"><span class="big">${r.score}</span><span>out of 100<br><span class="pill ${r.verdict[1]}">${r.verdict[0]}</span></span></div>${quad(u)}`,
   hyp:(u,r)=>{const t=tplOf(u),k=u.kpi;return `<p class="hyp">If we use ${esc(t.f[u.plat]||t.f.other)} for ${esc(u.pop||'[the pilot population]')}, ${esc(k.n.toLowerCase())} will move from ${esc(fmt(num(k.base)))} to ${esc(fmt(num(k.target)))} ${esc(k.u)} within ${esc(u.weeks||8)} weeks, worth about ${usd(r.net)} a year net of cost.</p>`},
   gate_p:(u,r)=>gnote(r,'p'),gate_r:(u,r)=>gnote(r,'r'),gate_o:(u,r)=>gnote(r,'o'),gate_v:(u,r)=>gnote(r,'v'),gate_e:(u,r)=>gnote(r,'e'),gate_s:(u,r)=>gnote(r,'s'),
-  law:u=>{const on=Object.keys(JN).filter(j=>u.juris[j]);return `${on.map(j=>`<details class="lawx" open><summary>${esc(JN[j])}</summary>${esc(LAW[j])}</details>`).join('')}<details class="lawx"><summary>Everywhere: ${LAW.all.length} baseline controls</summary><ul>${LAW.all.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`},
+  law:u=>{const on=Object.keys(JN).filter(j=>u.juris[j]),own=(u.jx||[]).filter(x=>String(x.n||'').trim());return `${on.map(j=>`<details class="lawx" open><summary>${esc(JN[j])}</summary>${esc(LAW[j])}</details>`).join('')}${own.map(x=>`<details class="lawx own" open><summary>${esc(x.n)} <span class="note">your location</span></summary>${String(x.note||'').trim()?esc(x.note):'PROVES has no summary for this location. Ask your legal team what applies, then note it here.'}</details>`).join('')}${on.length||own.length?'':'<p class="note" style="margin:0 0 8px">Tick where the pilot jobs are, or add your own location, to see what applies.</p>'}<details class="lawx"><summary>Everywhere: ${LAW.all.length} baseline controls</summary><ul>${LAW.all.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`},
   autoO:(u,r)=>autoList(r.autoO),
   autoV:(u,r)=>autoList(r.autoV),
   opsum:(u,r)=>`<div class="kpis"><div><span>Weeks logged</span><b>${r.weeks}</b></div><div><span>Pilot, recent avg</span><b>${fmt(r.pilot)}</b> ${esc(u.kpi.u)}</div><div><span>${u.design==='control'?'Control, recent avg':'Baseline'}</span><b>${fmt(u.design==='control'?r.ctrl:num(u.kpi.base))}</b> ${esc(u.kpi.u)}</div><div><span>Active users, last 2 weeks</span><b>${r.adopt==null?'–':fmt(r.adopt,0)+'%'}</b></div></div>`,
@@ -236,7 +236,9 @@ ${u.guards.map((g,i)=>`<tr><td>${cell(`guards.${i}.n`,g.n)}</td><td>${cell(`guar
 ${sel('design','Comparison',u.design,[['control','Control group keeps the old process'],['prepost','Before and after (no control)']])}
 ${inp('reqs','Requisitions in pilot',u.reqs,'number')}${inp('users','Pilot users',u.users,'number')}${inp('weeks','Pilot length (weeks)',u.weeks,'number')}${inp('start','Start date',u.start,'date')}
 </div></div>
-<div class="card"><h3>Compliance <span class="note">where are the pilot jobs?</span></h3><div class="row" style="margin-bottom:10px">${Object.entries(JN).map(([k,n])=>`<label for="${id('juris.'+k)}" style="display:flex;gap:8px;font-weight:400"><input type="checkbox" id="${id('juris.'+k)}" data-k="juris.${k}" ${u.juris[k]?'checked':''}>${esc(n)}</label>`).join('')}</div><div data-c="law"></div><p class="note">As of Dec 2026. Not legal advice.</p></div>
+<div class="card"><h3>Compliance <span class="note">where are the pilot jobs?</span></h3>${JN_GROUPS.map(([g,ks])=>`<fieldset class="jgrp"><legend>${esc(g)}</legend>${ks.map(k=>`<label for="${id('juris.'+k)}" class="jchk"><input type="checkbox" id="${id('juris.'+k)}" data-k="juris.${k}" ${u.juris[k]?'checked':''}>${esc(JN[k])}</label>`).join('')}</fieldset>`).join('')}
+<fieldset class="jgrp"><legend>Your own locations</legend><div class="jown">${(u.jx||[]).map((x,i)=>`<div class="jrow"><input id="${id(`jx.${i}.n`)}" data-k="jx.${i}.n" value="${esc(x.n)}" maxlength="60" placeholder="e.g. Ohio, Brazil, Singapore" aria-label="Location ${i+1}"><input id="${id(`jx.${i}.note`)}" data-k="jx.${i}.note" value="${esc(x.note)}" maxlength="300" placeholder="What applies, from your legal team (optional)" aria-label="What applies in location ${i+1}"><button class="btn alt sm" data-act="delrow" data-l="jx" data-i="${i}" aria-label="Remove location ${i+1}">Remove</button></div>`).join('')}</div><button class="btn ghost sm" data-act="addrow" data-l="jx">+ Add a location</button></fieldset>
+<div data-c="law" style="margin-top:12px"></div><p class="note">Rules as of Dec 2026, summarized from public sources. Not legal advice: confirm with your legal team.</p></div>
 ${gateCard(u,'r')}`,
 o:u=>`
 <div class="card"><h3>Weekly pilot log</h3><div data-c="opsum"></div>
@@ -282,7 +284,7 @@ ${u.reviews.map((w,i)=>`<tr><td>${cell(`reviews.${i}.q`,w.q)}</td><td>${cell(`re
 <div class="row" style="margin:22px 0"><button class="btn acc" data-act="view" data-v="start">Start the next use case →</button></div>
 ${gateCard(u,'s')}`
 };
-const ROWS={guards:()=>({n:'',u:'',dir:'up',base:'',limit:'',res:''}),log:()=>({act:'',pilot:'',ctrl:'',ovr:'',note:''}),fair:()=>({g:'',apps:'',sel:''}),waves:()=>({n:'',scope:'',start:'',status:'Planned'}),reviews:()=>({q:'',kpi:'',net:'',call:'Keep'})};
+const ROWS={guards:()=>({n:'',u:'',dir:'up',base:'',limit:'',res:''}),log:()=>({act:'',pilot:'',ctrl:'',ovr:'',note:''}),fair:()=>({g:'',apps:'',sel:''}),waves:()=>({n:'',scope:'',start:'',status:'Planned'}),reviews:()=>({q:'',kpi:'',net:'',call:'Keep'}),jx:()=>({n:'',note:''})};
 
 function md(u){
   const r=calc(u),k=u.kpi,t=tplOf(u);
@@ -293,6 +295,7 @@ function md(u){
   `## Value, year one`,`- Recruiter time: ${usd(r.vTime)}`,`- Faster hiring: ${usd(r.vSpeed)}`,`- Hard savings: ${usd(r.vOther)}`,`- Total cost: ${usd(r.cost)}`,`- Net value: ${usd(r.net)} · ROI ${r.roi==null?'–':fmt(r.roi*100,0)+'%'} · Payback ${r.payback==null?'–':fmt(r.payback,1)+' months'}`,'',
   `## Baseline`,u.bl?.locked?`- Locked at ${fmt(u.bl.locked.v)} ${k.u} (version ${u.bl.locked.ver}, ${u.bl.locked.at})${u.bl.locked.n?`, n = ${u.bl.locked.n}`:''}${u.bl.locked.src?`, source: ${u.bl.locked.src}`:''}`:'- Not locked yet','',
   `## Breakdown`,...[1,2].map(w=>`- Wave ${w}: `+((u.bd?.items||[]).filter(i=>+i[4]===w&&String(i[1]).trim()).map(i=>`${LENS[i[0]].n}: ${i[1]}`).join('; ')||'none')),'',
+  `## Compliance locations`,`- ${[...Object.keys(JN).filter(j=>u.juris?.[j]).map(j=>JN[j]),...(u.jx||[]).map(x=>String(x.n||'').trim()).filter(Boolean)].join(', ')||'None selected'}`,'',
   `## Stage gates`,...ST.map(s=>`- ${s.n}: ${r.prog[s.k][0]} of ${r.prog[s.k][1]} checks`),'',`Generated with PROVES - Your AI Playbook for Recruitment${u.sample?' (worked example, sample numbers)':''}.`];
   return L.join('\n');
 }
@@ -383,7 +386,7 @@ const myPlat=()=>LS.get('proves:plat')||'';
 const featureOn=(tplId,plat)=>{const t=T.find(x=>x.id===tplId)||T[0];return t.f[plat]||t.f.other};
 const blank=()=>({src:'ats',report:'',from:'',to:'',vals:'',med:'',p25:'',p75:'',n:'',missing:'',dup:'',outl:'',holiday:0,comps:[{n:'',count:'',med:''}],pick:-1,locked:null,versions:[]});
 const bdFrom=id=>{const b=BD[id]||BD.sched;return {steps:b.steps.map(s=>[...s]),share:{...b.share},items:b.items.map(i=>[...i])}};
-function ensure(u){u.bd=u.bd||bdFrom(u.tpl);u.bl=u.bl||blank();return u}
+function ensure(u){u.bd=u.bd||bdFrom(u.tpl);u.bl=u.bl||blank();u.juris=u.juris||{};u.jx=Array.isArray(u.jx)?u.jx:[];return u}
 function totals(r){return ST.reduce((a,s)=>[a[0]+r.prog[s.k][0],a[1]+r.prog[s.k][1]],[0,0])}
 function nextStep(u,r){
   if(!u.pop)return{k:'p',text:'Name the pilot population'};
@@ -431,7 +434,7 @@ function bdPanel(u){
   const b=u.bd;
   return `<div class="stagehead"><b class="L" style="background:var(--int);color:var(--onint)">B</b><div><h2>Break it down</h2><p class="goal">What should a rule, a model and a connection each do?</p></div></div>
 <p class="ev">On ${esc(PSHORT[u.plat])}: <b>${esc(featureOn(u.tpl,u.plat))}</b></p>
-<div class="card"><h3>Today's process <span class="note">each step and how long it takes</span></h3><div class="proc">${b.steps.map((s,i)=>`<div class="s"><b>Step ${i+1}</b>${cell(`bd.steps.${i}.0`,s[0])}${cell(`bd.steps.${i}.1`,s[1])}<button class="link" data-act="delstep" data-i="${i}">Remove</button></div>`).join('')}</div><button class="btn ghost sm" data-act="addstep" style="margin-top:10px">+ Step</button></div>
+<div class="card"><h3>Today's process <span class="note">each step and how long it takes</span></h3><div class="proc" role="list">${b.steps.length?`<div class="ph" aria-hidden="true"><span>Step</span><span>What happens</span><span>How long</span><span></span></div>`:''}${b.steps.map((s,i)=>`<div class="s" role="listitem"><b class="n">${i+1}</b><input id="${id(`bd.steps.${i}.0`)}" data-k="bd.steps.${i}.0" value="${esc(s[0])}" placeholder="e.g. Check calendars" aria-label="Step ${i+1}: what happens"><input id="${id(`bd.steps.${i}.1`)}" data-k="bd.steps.${i}.1" value="${esc(s[1])}" placeholder="e.g. 20 min" aria-label="Step ${i+1}: how long it takes"><button class="link" data-act="delstep" data-i="${i}" aria-label="Remove step ${i+1}"><span class="rmt">Remove</span><span class="rmx" aria-hidden="true">×</span></button></div>`).join('')}</div><button class="btn ghost sm" data-act="addstep" style="margin-top:10px">+ Step</button></div>
 <div class="sparks" style="margin:16px 0"><div><i style="background:var(--act)"></i><span><b>Automation:</b> ${LENS.auto.q}</span></div><div><i style="background:var(--pass)"></i><span><b>AI:</b> ${LENS.ai.q}</span></div><div><i style="background:var(--int)"></i><span><b>Integration:</b> ${LENS.int.q}</span></div></div>
 <div class="lanes">${['auto','ai','int'].map(L=>lane(u,L)).join('')}</div>
 <div class="card"><h3>Share of improvement <span class="note">your team's estimate</span></h3><div class="grid">${['auto','int','ai'].map(L=>`<label for="${id('bd.share.'+L)}">${LENS[L].n}<input type="range" min="0" max="100" step="5" id="${id('bd.share.'+L)}" data-k="bd.share.${L}" value="${b.share[L]}"></label>`).join('')}</div><div data-c="bdbar" style="margin-top:12px"></div></div>
@@ -632,9 +635,10 @@ ${CFG?.repoUrl?`<div class="card"><h3>Open source on GitHub</h3><p>Anyone can re
 /* ---------- render ---------- */
 function acctBox(){
   const el=$('#acct');if(!el)return;
-  if(mode==='cloud')el.innerHTML=`<span class="who" title="${esc(me?.email||'')}">${esc(me?.email||'')}</span><button data-act="signout">Sign out</button>`;
-  else if(mode==='local'&&CFG)el.innerHTML=`<button data-act="signin">Sign in</button><button data-act="welcome">Welcome page</button>`;
-  else el.innerHTML='';
+  const tour=`<button class="tour${view==='guide'?' on':''}" data-act="guide" data-k="start" ${view==='guide'?'aria-current="page"':''}>Guided tour</button>`;
+  if(mode==='cloud')el.innerHTML=`${tour}<span class="who" title="${esc(me?.email||'')}">${esc(me?.email||'')}</span><button data-act="signout">Sign out</button>`;
+  else if(mode==='local'&&CFG)el.innerHTML=`${tour}<button data-act="signin">Sign in</button><button data-act="welcome">Welcome page</button>`;
+  else el.innerHTML=tour;
 }
 function orgBox(){
   const el=$('#org');
@@ -645,10 +649,33 @@ function orgBox(){
 function orbits(){
   $('#list').innerHTML=ucs.map(x=>{const r=calc(x),[d,t]=totals(r),p=Math.round(d/t*100);return `<li><button class="orb ${x.id===cur&&WS_VIEWS.includes(view)?'on':''}" data-act="open" data-id="${esc(x.id)}">${miniRing(p,r.dec[1]==='ok'?'var(--pass)':'var(--act)')}<span><b>${esc(x.name)}</b><small>${esc(PSHORT[x.plat])} · ${p}%</small></span></button></li>`}).join('');
 }
+/* ---------- guide ---------- */
+let guideTab=0;const guideSeen=new Set([0]);
+function guideTry(g){
+  if(mode==='signedout')return `<button class="btn try" data-act="local">Try it without an account</button>`;
+  if(g.stage){const s=ST.find(x=>x.k===g.stage);return U()?`<button class="btn try" data-act="ws" data-v="${g.stage}">Open ${esc(s.n)} in your use case</button>`:`<button class="btn try" data-act="example" data-v="${g.stage}">See ${esc(s.n)} in the worked example</button>`}
+  if(g.go[0]==='ws'&&!U())return `<button class="btn try" data-act="example" data-v="${g.go[1]}">See it in the worked example</button>`;
+  return `<button class="btn try" data-act="${g.go[0]}" data-v="${g.go[1]}">${esc(g.go[2])}</button>`;
+}
+function guideView(){
+  const i=guideTab,g=GUIDE[i],st=g.stage?ST.find(s=>s.k===g.stage):null,gate=g.stage?GATES[g.stage]:null,nx=GUIDE[i+1];
+  const tabs=`<div class="gtabs" role="tablist" aria-label="Tour topics">${GUIDE.map((x,j)=>`<button role="tab" id="gt-${x.k}" aria-selected="${j===i}" aria-controls="gpanel" tabindex="${j===i?0:-1}" class="${j===i?'on':''}${x.stage?' stg':''}${guideSeen.has(j)&&j!==i?' seen':''}" data-act="gtab" data-i="${j}"><b class="L">${esc(x.L)}</b><span>${esc(x.tn||x.n)}</span></button>`).join('')}</div>`;
+  const extra=g.k==='start'?`<div class="card"><h3>The six stages <span class="note">about 16 weeks for a first pilot</span></h3><div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.w)}</small></div>`).join('')}</div></div>`
+    :g.k==='tools'||g.k==='lab'?`<div class="card"><h3>The three lenses <span class="note">how PROVES sorts every idea</span></h3><div class="glens">${['auto','ai','int'].map(L=>`<div class="${L}"><b>${LENS[L].n}</b><span>${esc({auto:'Follows a fixed rule: “when this happens, do that.”',ai:'Reads, judges or writes, like a person would.',int:'Moves data between two systems so nobody retypes it.'}[L])}</span></div>`).join('')}</div></div>`:'';
+  return `<div class="labhead"><div><h1>Guided tour</h1><p class="goal">Learn PROVES in a few minutes. Pick a topic, or press Next.${mode==='signedout'?' <button class="link" data-act="welcome">Back to welcome</button>':''}</p></div></div>
+${tabs}
+<section class="gpanel" id="gpanel" role="tabpanel" aria-labelledby="gt-${g.k}" tabindex="-1">
+<div class="ghead"><b class="L${g.stage?'':' alt'}">${esc(g.L)}</b><div><h2>${esc(g.n)}</h2><p class="goal">${esc(g.what)}</p><div class="gmeta"><span>⏱ ${esc(st?st.w:g.t)}</span>${gate?`<span>✓ ${gate.length} checks to finish</span>`:''}</div></div></div>
+<div class="gbody"><div class="card"><h3>What you do</h3><ol class="gsteps">${g.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>
+<div class="gside"><div class="card gex"><h3>Example</h3><p>${esc(g.ex)}</p></div>${gate?`<div class="card"><h3>Done when</h3><ul class="gdone">${gate.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}</div></div>
+${extra}
+<div class="gnav"><button class="btn ghost" data-act="gtab" data-i="${i-1}" ${i?'':'disabled'}>← Back</button><span class="gcount" aria-live="polite">${i+1} of ${GUIDE.length}</span>${guideTry(g)}${nx?`<button class="btn" data-act="gtab" data-i="${i+1}">Next: ${esc(nx.n)} →</button>`:`<button class="btn" data-act="gtab" data-i="0">Start over</button>`}</div>
+</section>`;
+}
 function signinView(){
   return `<div class="labhead"><div><h1>Recruiting AI, measured.</h1><p class="goal">From idea to production, with proof at every stage.</p></div></div>
 <div class="tiles" style="margin-top:18px"><div><b>6</b><span>stages</span></div><div><b>${IDEAS.length}</b><span>proven ideas</span></div><div><b>3</b><span>lenses: automation, AI, integration</span></div><div><b>$0</b><span>markup</span></div></div>
-<div class="row" style="margin:24px 0"><button class="btn" data-act="signin" ${CFG?'':'disabled'}>Sign in or create an account</button><button class="btn ghost" data-act="local">Try it without an account</button></div>
+<div class="row" style="margin:24px 0"><button class="btn" data-act="signin" ${CFG?'':'disabled'}>Sign in or create an account</button><button class="btn ghost" data-act="local">Try it without an account</button><button class="link" data-act="guide" data-k="start">New here? Take the guided tour</button></div>
 <div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.goal)}</small></div>`).join('')}</div>`;
 }
 function render(){
@@ -661,6 +688,7 @@ function render(){
   const m=$('#main');
   if(view==='signin'){m.innerHTML=signinView();return}
   if(view==='legal'){m.innerHTML=legalView();return}
+  if(view==='guide'){m.innerHTML=guideView();return}
   if(view==='team'){teamView(m);return}
   if(view==='usage'){usageView(m);return}
   if(view==='feedback'){feedbackView(m);return}
@@ -674,7 +702,7 @@ function render(){
   else if(view==='scorecard')body=scorecard(u);
   else{const s=ST.find(x=>x.k===view)||ST[0],i=ST.indexOf(s);
     const del=canEdit()?`<button class="btn ghost sm" data-act="del">${armed===u.id?'Click again to delete':'Delete use case'}</button>`:'';
-    body=`<div class="stagehead"><b class="L">${s.n[0]}</b><div><h2>${s.n}</h2><p class="goal">${esc(s.goal)}</p></div></div><div class="meta"><span class="note">Stage ${i+1} of 6 · ${esc(s.w)}</span>${del}</div>${u.sample?'<p class="sample">Worked example with sample numbers.</p>':''}${P[s.k](u)}<div class="row navrow"><button class="btn ghost" data-act="prev" ${i===0?'hidden':''}>← ${i?ST[i-1].n:''}</button><button class="btn" data-act="next">${s.k==='s'?'See the scorecard →':ST[i+1].n+' →'}</button></div>`}
+    body=`<div class="stagehead"><b class="L">${s.n[0]}</b><div><h2>${s.n}</h2><p class="goal">${esc(s.goal)}</p></div></div><div class="meta"><span class="note">Stage ${i+1} of 6 · ${esc(s.w)} · <button class="link" data-act="guide" data-k="${s.k}">How this stage works</button></span>${del}</div>${u.sample?'<p class="sample">Worked example with sample numbers.</p>':''}${P[s.k](u)}<div class="row navrow"><button class="btn ghost" data-act="prev" ${i===0?'hidden':''}>← ${i?ST[i-1].n:''}</button><button class="btn" data-act="next">${s.k==='s'?'See the scorecard →':ST[i+1].n+' →'}</button></div>`}
   m.innerHTML=`<div data-c="hero"></div><div class="panel">${body}</div>`;
   outs();
   if(!canEdit())m.querySelectorAll('.panel [data-k],[data-act=addrow],[data-act=delrow],[data-act=additem],[data-act=delitem],[data-act=addstep],[data-act=delstep]').forEach(e=>e.disabled=true);
@@ -714,7 +742,9 @@ document.addEventListener('click',async e=>{
   else if(a==='view'){view=b.dataset.v;render();scrollTo({top:0})}
   else if(a==='open'){cur=b.dataset.id;if(!WS_VIEWS.includes(view))view='p';render();scrollTo({top:0})}
   else if(a==='new'){const t=T.find(x=>x.id===b.dataset.t);add(fromTpl(t,$('#newplat')?.value||myPlat()||'workday'))}
-  else if(a==='example'){add(example())}
+  else if(a==='example'){const ex=b.dataset.v&&ucs.find(x=>x.sample);if(ex){cur=ex.id;view=b.dataset.v;render();scrollTo({top:0})}else add(example(),b.dataset.v||'p')}
+  else if(a==='gtab'){const n=+b.dataset.i;if(n>=0&&n<GUIDE.length){guideTab=n;guideSeen.add(n);render();const t=document.getElementById('gt-'+GUIDE[n].k);t?.focus({preventScroll:true});t?.scrollIntoView({block:'nearest',inline:'center'})}}
+  else if(a==='guide'){const n=GUIDE.findIndex(x=>x.k===b.dataset.k);guideTab=n<0?0:n;guideSeen.add(guideTab);view='guide';render();scrollTo({top:0})}
   else if(a==='next'){const i=ST.findIndex(s=>s.k===view);view=i<5?ST[i+1].k:'scorecard';render();toPanel()}
   else if(a==='prev'){const i=ST.findIndex(s=>s.k===view);view=ST[Math.max(0,i-1)].k;render();toPanel()}
   else if(a==='addrow'&&u){(u[b.dataset.l]=u[b.dataset.l]||[]).push(ROWS[b.dataset.l]());fresh()}
@@ -816,4 +846,6 @@ async function boot(){
 setInterval(poll,30000);
 document.addEventListener('visibilitychange',poll);
 boot();
+// Arrow keys move between guide tabs.
+document.addEventListener('keydown',e=>{const t=e.target;if(!t.closest?.('.gtabs [role=tab]'))return;const k={ArrowRight:1,ArrowLeft:-1,Home:'h',End:'e'}[e.key];if(k==null)return;e.preventDefault();const n=k==='h'?0:k==='e'?GUIDE.length-1:(guideTab+k+GUIDE.length)%GUIDE.length;guideTab=n;guideSeen.add(n);render();document.getElementById('gt-'+GUIDE[n].k)?.focus()});
 }
