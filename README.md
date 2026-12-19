@@ -4,7 +4,7 @@ PROVES is an open-source web app that helps talent acquisition teams take an AI 
 
 **PROVES** = Prioritize, Ready, Operate, Validate, Embed, Scale.
 
-**Live app:** https://d2sse91wzc3ryq.cloudfront.net · **Demo (no sign-in, data stays in your browser):** https://hirenatworkforce-dotcom.github.io/proves-ai-playbook/
+**Live app:** https://proves-ai.net · **Demo (no sign-in, data stays in your browser):** https://demo.proves-ai.net
 
 - **Idea Lab.** Pick your platform (Avature, Workday, SAP SuccessFactors, Phenom, Eightfold AI or Ashby) and browse 69 proven recruiting ideas across the hiring journey, each linked to a public source and translated to your platform's features.
 - **Pressure-test an idea.** Type a use case in one line and see whether it needs automation, AI or integration, why, and what's often missed. A 3-question check confirms it, then one click starts the use case with the Breakdown lanes filled in. Runs in the browser; nothing typed is sent anywhere.
