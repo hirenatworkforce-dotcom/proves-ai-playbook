@@ -253,7 +253,7 @@ export function createHandler({ doc, table, now = () => new Date() }) {
     await run(ctx, PutCommand, { Item: { PK: `ORG#${orgId}`, SK: `MEMBER#${ctx.sub}`, sub: ctx.sub, email: ctx.email, role } });
     await run(ctx, PutCommand, { Item: { PK: `USER#${ctx.sub}`, SK: `ORG#${orgId}`, orgId, name, role } });
   }
-  const PLAT_NAMES = { avature: 'Avature', workday: 'Workday', sap: 'SAP SuccessFactors', phenom: 'Phenom', eightfold: 'Eightfold AI', ashby: 'Ashby', other: 'another platform' };
+  const PLAT_NAMES = { avature: 'Avature', workday: 'Workday', sap: 'SAP SuccessFactors', phenom: 'Phenom', eightfold: 'Eightfold AI', ashby: 'Ashby', workable: 'Workable', juicebox: 'Juicebox', deel: 'Deel', other: 'another platform' };
   const publicIdea = (i, ctx, orgs) => ({
     id: i.id, t: i.t, proof: i.proof, step: i.step, lens: i.lens, plat: i.plat, src: i.src || '', status: i.status, created: i.created,
     who: i.named && i.company ? i.company : `A ${i.industry ? i.industry.toLowerCase() + ' ' : ''}employer on ${PLAT_NAMES[i.plat] || 'another platform'}`,

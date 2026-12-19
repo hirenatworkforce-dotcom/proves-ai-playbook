@@ -108,7 +108,7 @@ test('community ideas stay anonymous unless publicly sourced, and adoption is co
   assert.equal(anon.who, 'A retail employer on Workday');
   assert.equal(doc.items.get(`IDEA|ID#${anon.id}`).company, '');
   // newer platforms get the same anonymous label; unknown platforms fall back to 'other'
-  for (const [plat, label] of [['phenom', 'Phenom'], ['eightfold', 'Eightfold AI'], ['ashby', 'Ashby'], ['madeup', 'another platform']]) {
+  for (const [plat, label] of [['phenom', 'Phenom'], ['eightfold', 'Eightfold AI'], ['ashby', 'Ashby'], ['workable', 'Workable'], ['juicebox', 'Juicebox'], ['deel', 'Deel'], ['madeup', 'another platform']]) {
     const r = (await call(h, 'POST', '/api/ideas', 'alice', { t: 'x', proof: 'y', lens: ['auto'], plat, industry: 'Fintech', company: 'Hidden Inc' })).body;
     assert.equal(r.who, `A fintech employer on ${label}`);
   }
