@@ -1,19 +1,22 @@
 # PROVES - Your AI Playbook for Recruitment
 
-PROVES is an open-source web app that helps talent acquisition teams take an AI use case from pilot to production, with a measured result at every step. It works with the AI features in Avature, Workday, SAP SuccessFactors / SmartRecruiters, Phenom, Eightfold AI and Ashby, or any other platform.
+PROVES is an open-source web app that helps talent acquisition teams find where they lose time across applications, then prove which mix of integration, automation and AI gets it back, from pilot to production with a measured result at every step. It works with the AI features in Avature, Workday, SAP SuccessFactors / SmartRecruiters, Phenom, Eightfold AI, Ashby, Workable, Juicebox and Deel, or any other platform.
 
 **PROVES** = Prioritize, Ready, Operate, Validate, Embed, Scale.
 
 **Live app:** https://proves-ai.net · **Demo (no sign-in, data stays in your browser):** https://demo.proves-ai.net
 
-- **Idea Lab.** Pick your platform (Avature, Workday, SAP SuccessFactors, Phenom, Eightfold AI, Ashby, Workable, Juicebox or Deel), see its AI at a glance in the vendor's own product names, and browse 82 recruiting ideas with published results across the hiring journey, each linked to a public source and translated to your platform's features.
+- **Find savings.** Starts from one question: *Where is your team losing time?* Tap the manual tasks that bounce between applications (19 recruiting tasks across the hiring journey, or your own), with rough hours and people. Not sure? A short yes-or-no question library picks tasks for you. Details stay hidden until you select something.
+- **What can help.** Tasks are ranked by hours lost. Each shows where the work bounces and four kinds of fix to tick or skip: **Integration** (connect apps), **Automation** (fixed rules), **AI** (analyze, generate or act) and **Already in your platform** (the vendor's own feature names). An editable, clearly labelled estimate of hours back sits next to published examples with their sources.
+- **Pilot board.** Up to five use cases run at once, each with its own baseline, six-week measurement and decision. Park one with a reason, swap it with another, and resume it later where it stopped. Changing a use case's fixes restarts its measurement, and every move is kept in the pilot history.
+- **Idea Lab.** Pick your platform (Avature, Workday, SAP SuccessFactors, Phenom, Eightfold AI, Ashby, Workable, Juicebox or Deel), see its AI at a glance in the vendor's own product names, and browse 90 recruiting ideas with published results across the hiring journey, each linked to a public source and translated to your platform's features.
 - **Method you can defend.** Every score, check and decision rule is listed on the in-app Method page with its basis: a published source, standard statistics or a labelled PROVES convention. Targets lock when the pilot starts, a confidence check guards the go-live decision, and default numbers are labelled until you replace them.
 - **Pressure-test an idea.** Type a use case in one line for a rule-based first guess (a keyword check, not AI) at whether it needs automation, AI or integration, why, and what's often missed. A 3-question check confirms it, then one click starts the use case with the Breakdown lanes filled in. Runs in the browser; nothing typed is sent anywhere.
 - **Break it down.** Split each idea into what automation, AI and integration can each do, then plan two delivery waves.
 - **Baseline builder.** Name the data source and window, paste the values, run quality checks and lock a versioned baseline with a readiness score.
 - **Guided route.** Six stages, each with an exit gate and a "next step" coach.
 - **Measured outcomes.** Locked baseline, control group, weekly pilot log, guardrails, a four-fifths fairness screen, a value model and a go / iterate / hold / stop recommendation.
-- **Twelve starter templates** (interview scheduling, AI screening, offers, onboarding, talent rediscovery and more), each with a KPI, guardrails and a published customer result.
+- **Thirteen starter templates** (interview scheduling, AI screening, offers, onboarding, talent rediscovery, a general cross-app task and more), each with a KPI and guardrails, and a published customer result where one exists.
 - **Team workspaces.** Organizations, invite links and admin, editor and viewer roles.
 - **Community ideas.** Teams can suggest ideas; client names stay hidden unless a public source names them, and maintainers review each one.
 - **Feedback loop.** In-app feedback, a public roadmap, voting and maintainer triage.

@@ -105,7 +105,7 @@ async function remove(u){
   if(mode==='cloud'){try{await api('DELETE',`/orgs/${org}/usecases/${u.id}`)}catch(e){toast(e.message);return}}
   ucs=ucs.filter(x=>x.id!==u.id);if(cur===u.id)cur=ucs[0]?.id||null;
   if(mode==='local')LS.set('proves:ucs',ucs);
-  if(!cur)view='lab';render();
+  if(!cur||view==='pilot')view=ucs.some(x=>x.pilot)?'pilot':'find';render();
 }
 function add(u,v='p'){
   if(mode==='cloud'&&!canEdit()){toast('Viewers cannot add use cases.');return}
@@ -205,7 +205,7 @@ ${inp('pop','Pilot population',u.pop,'text','placeholder="e.g. store roles in th
 ${inp('sponsor','Business sponsor',u.sponsor)}
 ${inp('owner','Metric owner',u.owner)}
 </div><div style="margin-top:12px">${ta('problem','The problem',u.problem,'What hurts, for whom, what it costs')}</div>
-<p class="ev"><b>Feature:</b> ${esc(t.f[u.plat]||t.f.other)} ${u.plat==='other'?'':`<span class="vnote" title="PROVES’s closest match on this platform, not a vendor statement">closest match · confirm with your vendor</span>`}<br><b>Published result</b> <span class="skind ${t.id==='jd'?'research':'vendor'}">${t.id==='jd'?SRC_KIND.research:SRC_KIND.vendor}</span>: ${esc(t.ev[0])} <a href="${esc(t.ev[1])}" target="_blank" rel="noopener noreferrer">Source</a><br><span class="note">As the source reported it. PROVES has not verified it.</span></p></div>
+<p class="ev"><b>Feature:</b> ${esc(t.f[u.plat]||t.f.other)} ${u.plat==='other'?'':`<span class="vnote" title="PROVES’s closest match on this platform, not a vendor statement">closest match · confirm with your vendor</span>`}${t.ev?`<br><b>Published result</b> <span class="skind ${t.id==='jd'?'research':'vendor'}">${t.id==='jd'?SRC_KIND.research:SRC_KIND.vendor}</span>: ${esc(t.ev[0])} <a href="${esc(t.ev[1])}" target="_blank" rel="noopener noreferrer">Source</a><br><span class="note">As the source reported it. PROVES has not verified it.</span>`:'<br><span class="note">No published result for this general template. Your pilot measures your own.</span>'}</p></div>
 <div class="card"><h3>Score it</h3><div class="grid" style="align-items:start"><div>
 ${[['value','Value at stake'],['vol','Volume'],['meas','Measurability'],['feas','Feasibility'],['risk','Risk to candidates']].map(([k,l])=>`<label for="${id('sc.'+k)}" style="margin-bottom:10px">${l}: <span data-c="sv_${k}"></span><input type="range" min="1" max="5" step="1" id="${id('sc.'+k)}" data-k="sc.${k}" value="${u.sc[k]}"></label>`).join('')}
 </div><div data-c="score"></div></div></div>
@@ -631,6 +631,10 @@ function methodView(){
 <div class="card scroll"><h3>Deciding on a pilot</h3><table class="stack method"><thead><tr><th>Rule</th><th>Default</th><th>Basis</th><th>Why</th><th>Can you change it?</th></tr></thead><tbody>
 ${row('Pass mark','Set per use case (template suggestion, for example 50% better)','you','Agreed with the sponsor before the pilot, so success is defined in advance.','Yes, until the first pilot result. Then it locks; changes need a recorded reason.')}
 ${row('Weeks of results before a decision',RULES_D.minWeeks+' weeks','conv','Covers about two weeks of ramp-up plus four steady weeks.','Yes, per use case. Locks at pilot start.')}
+${row('Hours lost to a task','Hours a week each × people × 4.33 weeks a month','you','Your team’s own estimate in Find savings. Replace it with measured data in Baseline.','Yes, any time before the pilot starts')}
+${row('Hours a fix could give back','Your hours × the share you expect to go (starting suggestion per task)','you','A starting assumption, never a published figure. The pilot replaces it with your measured result.','Yes')}
+${row('Use cases running at once',PILOT_MAX+' active, plus a parking lot','conv','Each change needs most of the team using it and its own weekly numbers. Beyond five at once, adoption and attribution suffer.','No. Park or decide one to free a slot.')}
+${row('Changing a use case’s fixes','Measurement restarts; only later weeks count','conv','A different change needs its own result. Earlier weeks stay on record but do not count toward the decision.','No')}
 ${row('Result window','Last 4 weeks averaged','conv','Leaves out the ramp-up weeks, when people are still learning the new process.','No')}
 ${row('Adoption needed to go live',RULES_D.adopt+'% of pilot users active','conv','A tool most people ignore cannot be judged fairly, and will not deliver value at scale.','Yes, per use case. Locks at pilot start.')}
 ${row('Confidence check','Clear if p &lt; 0.05; likely if p &lt; 0.10','std','With a control group: a paired t-test on each week’s pilot-versus-control gap, which also cancels out seasonal swings that hit both groups. Before and after: a one-sample t-test of pilot weeks against the baseline, which cannot rule out seasonal change. “Go to production” needs a clear result.','No')}
@@ -711,18 +715,166 @@ ${extra}
 </section>`;
 }
 function signinView(){
-  return `<div class="labhead"><div><h1>Recruiting AI, measured.</h1><p class="goal">From idea to production, with proof at every stage.</p></div></div>
+  return `<div class="labhead"><div><h1>Recruiting AI, measured.</h1><p class="goal">Find where your team loses time across applications. Then prove which mix of integration, automation and AI gets it back.</p></div></div>
 <div class="tiles" style="margin-top:18px"><div><b>6</b><span>stages</span></div><div><b>${IDEAS.length}</b><span>ideas with published results</span></div><div><b>3</b><span>lenses: automation, AI, integration</span></div><div><b>$0</b><span>markup</span></div></div>
 <div class="row" style="margin:24px 0"><button class="btn" data-act="signin" ${CFG?'':'disabled'}>Sign in or create an account</button><button class="btn ghost" data-act="local">Try it without an account</button><button class="link" data-act="guide" data-k="start">New here? Take the guided tour</button></div>
 <div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.goal)}</small></div>`).join('')}</div>`;
 }
+/* ---------- Find savings: tasks, what can help, pilot plan and the pilot board ---------- */
+// Choices made before a pilot starts stay in this browser. Pilot use cases are ordinary use cases with a
+// pilot record, so they save, sync and keep change history like everything else.
+const fs=Object.assign({sel:{},h:{},p:{},share:{},off:{},plan:[],custom:[]},LS.get('proves:fs')||{},{open:null,ex:{},q:false,own:false});
+const fsSave=()=>LS.set('proves:fs',{sel:fs.sel,h:fs.h,p:fs.p,share:fs.share,off:fs.off,plan:fs.plan,custom:fs.custom});
+const pb={panel:null,draft:[],reason:'',log:false};
+const fsPlat=()=>myPlat()||'other';
+const allTasks=()=>TASKS.concat(fs.custom);
+const taskOf=id=>allTasks().find(t=>t.id===id);
+const tv=(t,k)=>fs[k][t.id]??t[k];
+const tMo=t=>taskMo(tv(t,'h'),tv(t,'p'));
+const platWord=p=>!p||p==='other'?'your platform':PSHORT[p];
+const FIXC=['int','auto','ai','plat'];
+const fixName=(v,j,plat)=>j===2?'AI · '+AI_VERB[v||'an']:j===3?'Already in '+platWord(plat):FIX[j].n;
+const fixesOn=t=>[0,1,2,3].filter(j=>!(fs.off[t.id]||{})[j]);
+const picked=()=>allTasks().filter(t=>fs.sel[t.id]).sort((a,b)=>tMo(b)-tMo(a));
+function platFeature(t,plat){
+  if(t.fo&&t.fo[plat])return t.fo[plat];
+  const tp=T.find(x=>x.id===t.tpl);
+  if(tp&&tp.id!=='task'&&plat!=='other')return tp.f[plat];
+  if(tp&&tp.id!=='task')return 'Look for '+tp.f.other+' in your platform';
+  return t.id==='reports'?'Built-in reports and dashboards in '+platWord(plat):'Workflow rules and AI features in '+platWord(plat);
+}
+const taskExamples=(t,plat)=>t.tpl==='task'?[]:IDEAS.filter(i=>i.tpl===t.tpl).sort((a,b)=>(b.plat===plat)-(a.plat===plat));
+const stepper=(t,k,lab,unit='')=>`<div class="stepper"><span class="note">${lab}</span><div><button data-act="fsn" data-id="${esc(t.id)}" data-k="${k}" data-d="-1" aria-label="${esc(lab)}: less">−</button><b>${tv(t,k)}${unit}</b><button data-act="fsn" data-id="${esc(t.id)}" data-k="${k}" data-d="1" aria-label="${esc(lab)}: more">+</button></div></div>`;
+const runFor=t=>ucs.find(u=>u.task===t.id&&u.pilot&&u.pilot.st!=='done');
+
+function findView(){
+  const plat=fsPlat(),pk=picked();
+  const pill=t=>{const on=!!fs.sel[t.id];return `<button class="tpill${on?' on':''}" data-act="fst" data-id="${esc(t.id)}" aria-pressed="${on}">${on?'✓ ':''}${esc(t.n)}</button>`};
+  const groups=TASK_GROUPS.map(([n,ids])=>`<div class="tgrp"><h2>${esc(n)}</h2><div class="tpills">${ids.map(id=>pill(taskOf(id))).join('')}</div></div>`).join('')
+    +(fs.custom.length?`<div class="tgrp"><h2>Your own</h2><div class="tpills">${fs.custom.map(pill).join('')}</div></div>`:'');
+  const qs=fs.q?`<div class="card fsq"><p class="note" style="margin:0 0 8px">Answer yes to any that sound familiar. Each yes picks a task below.</p><ul>${TASK_QS.map(([q,id])=>{const on=!!fs.sel[id];return `<li><span>${esc(q)}</span><button class="tpill${on?' on':''}" data-act="fst" data-id="${id}" aria-pressed="${on}">${on?'Yes ✓':'Yes'}</button></li>`}).join('')}</ul><p class="note" style="font-size:12px;margin:10px 0 0">Adapted from public pain points, including <a href="${HUB.home}" target="_blank" rel="noopener noreferrer">Avature’s Use Case Idea Hub</a>.</p></div>`:'';
+  const own=fs.own?`<div class="row fsown"><label for="fs-own" class="note">Your task</label><input id="fs-own" maxlength="80" placeholder="e.g. copying agency candidates into the ATS"><button class="btn ghost sm" data-act="fsadd">Add</button></div>`:`<button class="link" data-act="fsown">+ Add your own task</button>`;
+  const chosen=pk.length?`<div class="card fschosen">${pk.map(t=>`<div class="fsrow"><div class="fsn"><b>${esc(t.n)}</b><span class="note">${esc(t.apps.join(' → '))}</span></div>${stepper(t,'h','Hours a week each')}${stepper(t,'p','People')}<b class="hrs">${fmt(tMo(t),0)} h/mo</b></div>`).join('')}
+<div class="fsbar"><div><span class="note">${pk.length} task${pk.length===1?'':'s'} · rough team total</span><b class="big">${fmt(pk.reduce((a,t)=>a+tMo(t),0),0)} hours a month</b></div><button class="btn" data-act="view" data-v="help">See what can help →</button></div></div>`:'';
+  return `<div class="fshead"><p class="eyebrow">Step 1 of 2 · Your manual work</p><h1>Where is your team losing time?</h1><p class="goal">Tap the tasks where people copy, chase or re-type between applications.</p></div>
+<div class="row fsctl"><label for="fsplat" class="note">Your main platform</label><select id="fsplat">${Object.entries(PSHORT).map(([k,n])=>`<option value="${k}" ${k===plat?'selected':''}>${esc(k==='other'?'Not sure / other':n)}</option>`).join('')}</select><button class="btn ghost sm" data-act="fsq" aria-expanded="${fs.q}">${fs.q?'Hide the questions':'Not sure? Answer a few questions'}</button></div>
+${qs}<div class="tgroups">${groups}<div>${own}</div></div>${chosen}`;
+}
+
+function helpView(){
+  const plat=fsPlat(),pk=picked();
+  const head=`<button class="link" data-act="view" data-v="find">← Change tasks</button><div class="fshead"><p class="eyebrow">Step 2 of 2 · Biggest first</p><h1>What can help</h1><p class="goal"><b class="c-int">Integration</b> connects apps. <b class="c-auto">Automation</b> runs fixed rules. <b class="c-ai">AI</b> analyzes, generates or acts. Open a task to see the mix, then add up to ${PILOT_MAX} to your pilot plan.</p></div>`;
+  if(!pk.length)return head+`<p>Pick at least one task first. <button class="link" data-act="view" data-v="find">Back to the tasks</button></p>`;
+  const full=fs.plan.length>=PILOT_MAX;
+  const rows=pk.map((t,i)=>{
+    const open=fs.open===t.id,li=t.mix.indexOf(Math.max(...t.mix)),inPlan=fs.plan.includes(t.id),run=runFor(t);
+    const hd=`<button class="rkh" data-act="fsopen" data-id="${esc(t.id)}" aria-expanded="${open}"><span class="rkn${i?'':' first'}">${i+1}</span><span class="rkt">${esc(t.n)}</span><span class="tag ${FIXC[li]}">Main lever: ${esc(fixName(t.v,li,plat))}</span><b class="hrs">${fmt(tMo(t),0)} h/mo</b><span class="chev">${open?'Close ▴':'Open ▾'}</span></button>`;
+    if(!open)return `<li class="rk${inPlan||run?' inplan':''}">${hd}</li>`;
+    const flow=t.apps.map((a,j)=>`<span class="app">${esc(a)}</span>${j<t.apps.length-1?`<span class="hop">${esc(t.hops[j]||'hand off')} →</span>`:''}`).join('');
+    const lanes=[0,1,2,3].map(j=>{const on=!(fs.off[t.id]||{})[j];return `<button class="laneb ${FIXC[j]}${on?' on':''}" data-act="fslane" data-id="${esc(t.id)}" data-j="${j}" aria-pressed="${on}"><span class="lt"><b>${esc(fixName(t.v,j,plat))}</b><span>${on?'✓ In':'Skip'}</span></span><span class="la">${esc(j<3?t.L[j]:platFeature(t,plat))}</span><span class="note">${j===2?esc(AI_VERB_D[t.v])+' · ':''}${j===3?'Closest public match · confirm with your vendor · ':''}about ${t.mix[j]}% of the fix</span></button>`}).join('');
+    const exs=taskExamples(t,plat),exOpen=!!fs.ex[t.id];
+    const exHtml=!exOpen?'':exs.length?`<ul class="exl">${exs.slice(0,5).map(it=>`<li><b>${esc(it.who)}</b> · ${esc(it.proof)}<span class="note">${esc(SRC_KIND[srcKind(it)])} · ${esc(PSHORT[it.plat])} · <a href="${esc(it.src)}" target="_blank" rel="noopener noreferrer">Source</a></span></li>`).join('')}</ul>${exs.length>5?`<p class="note" style="margin:6px 0 0">${exs.length-5} more in the <button class="link" data-act="view" data-v="lab">Idea Lab</button>.</p>`:''}`:'<p class="note" style="margin:6px 0 0">No published example found yet. Your pilot could be the first.</p>';
+    const addLbl=run?'Already in your pilot':inPlan?'In your pilot plan ✓ · remove':full?`Pilot plan is full (${PILOT_MAX})`:'Add to pilot plan';
+    return `<li class="rk open${inPlan||run?' inplan':''}">${hd}<div class="rkb">
+<div class="fsflow" aria-label="Where the work bounces">${flow}</div>
+<div class="lanes">${lanes}</div>
+<div class="row fsest"><span class="pill mid">Estimate</span><b>≈ ${fmt(taskBack(tv(t,'h'),tv(t,'p'),tv(t,'share')),0)} hours a month back</b><span class="note">if</span>${stepper(t,'share','Share of the time that goes','%')}<span class="note">Your pilot measures the real number.</span></div>
+<div><button class="link" data-act="fsex" data-id="${esc(t.id)}" aria-expanded="${exOpen}">${exOpen?'Hide':'Show'} published examples (${exs.length})</button>${exHtml}</div>
+<div><button class="btn ${inPlan?'':'ghost'}" data-act="fsplan" data-id="${esc(t.id)}" ${run||(!inPlan&&full)?'disabled':''}>${addLbl}</button></div></div></li>`;
+  }).join('');
+  const live=ucs.filter(u=>u.pilot&&u.pilot.st!=='done');
+  const tray=fs.plan.length?`<div class="fstray"><div><b>Pilot plan: ${fs.plan.length} of ${PILOT_MAX} use cases</b> <span class="note">· 3 to 5 works best</span><div class="row" style="margin-top:8px;gap:6px">${fs.plan.map(id=>`<span class="chip">${esc(taskOf(id)?.n||id)}</span>`).join('')}</div></div><button class="btn" data-act="view" data-v="plan">Plan the pilot →</button></div>`
+    :live.length?`<div class="fstray run"><div><b>Pilot running: ${activeCount(ucs)} of ${PILOT_MAX} active</b><span class="note" style="display:block">New use cases take an open slot, or wait in the parking lot when all five are busy.</span></div><button class="btn ghost" data-act="view" data-v="pilot">Open the pilot board →</button></div>`:'';
+  return head+`<ol class="rks">${rows}</ol>${tray}`;
+}
+
+function planView(){
+  const plat=fsPlat(),ts=fs.plan.map(taskOf).filter(Boolean);
+  const head=`<button class="link" data-act="view" data-v="help">← Back to what can help</button><div class="fshead"><p class="eyebrow">Prove it · Pilot plan</p><h1>${ts.length?`Your pilot: ${ts.length} use case${ts.length===1?'':'s'}`:'Your pilot plan'}</h1></div>`;
+  if(!ts.length)return head+`<p class="goal">Add 1 to ${PILOT_MAX} use cases in <button class="link" data-act="view" data-v="help">What can help</button> first.</p>`;
+  let free=PILOT_MAX-activeCount(ucs);
+  const rows=ts.map(t=>{const h=tv(t,'h'),p=tv(t,'p'),sh=tv(t,'share'),base=h*p,slot=free-->0;return `<tr><th scope="row">${esc(t.n)}</th><td><div class="row" style="gap:6px">${fixesOn(t).map(j=>`<span class="tag ${FIXC[j]}">${esc(fixName(t.v,j,plat))}</span>`).join('')}</div></td><td><b>${fmt(base)} h → ${fmt(Math.round(base*(1-sh/100)*10)/10)} h</b></td><td>${esc(t.kpi2)}</td><td>${slot?'Active slot':'<span class="c-warn">Parking lot</span> until a slot opens'}</td></tr>`}).join('');
+  const back=ts.reduce((a,t)=>a+taskBack(tv(t,'h'),tv(t,'p'),tv(t,'share')),0);
+  return head+`<p class="goal">Each use case keeps its own baseline and result, so you can see which fix saved the time.${ts.length<3?' Three to five give a fuller picture; you can still start with fewer.':''}</p>
+<div class="card scroll"><table class="stack"><thead><tr><th>Use case</th><th>Fixes in this pilot</th><th>Team hours a week, today → target</th><th>Also watch</th><th>Where it goes</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th scope="row">Total</th><td></td><td><b>≈ ${fmt(back,0)} h a month back</b></td><td class="note">Estimate until measured</td><td></td></tr></tfoot></table></div>
+<div class="card"><p style="margin:0 0 6px">Rules, locked when each use case logs its first weekly result: at least ${RULES_D.minWeeks} weeks · ${RULES_D.adopt}% of the team using it · fairness check before go-live.</p><p class="note" style="margin:0 0 14px">Starting hours are your team’s estimate. Replace them with measured data in Baseline.</p><button class="btn" data-act="fsstart">Start these in the pilot</button></div>`;
+}
+
+function fromTask(t,plat){
+  const tp=T.find(x=>x.id===t.tpl)||T.find(x=>x.id==='task');
+  const u=fromTpl(tp,plat),h=tv(t,'h'),p=tv(t,'p'),sh=tv(t,'share'),base=h*p,fixes=fixesOn(t);
+  u.name=t.n;u.task=t.id;u.users=p;
+  u.kpi={n:'Team hours a week on this task',u:'hours',dir:'down',base,target:Math.round(base*(1-sh/100)*10)/10,thr:Math.max(10,Math.round(sh/2))};
+  u.problem=`Today about ${fmt(base)} team hours a week (${h} each × ${p} people) go into this task, moving between ${t.apps.join(' → ')}. Hand-offs: ${t.hops.join(', ')}. Also watch: ${t.kpi2}. Starting numbers are the team’s own estimate from Find savings; replace them with measured data in Baseline.`;
+  u.roi.users=p;u.roi.h=Math.round(h*sh/100*10)/10;
+  const lens=['int','auto','ai'],items=fixes.filter(j=>j<3).map(j=>[lens[j],t.L[j],'',j===1?'S':'M',j===2?2:1]);
+  if(fixes.includes(3))items.push(['auto','Turn on what you already have: '+platFeature(t,plat),'','S',1]);
+  u.bd={steps:t.hops.map((x,j)=>[`${x[0].toUpperCase()+x.slice(1)} (${t.apps[j]} → ${t.apps[j+1]})`,'']),share:{int:t.mix[0],ai:t.mix[2],auto:100-t.mix[0]-t.mix[2]},items};
+  u.est={h,p,share:sh,mo:taskMo(h,p),back:taskBack(h,p,sh)};
+  return u;
+}
+const plog=(u,msg)=>{(u.pilot.log=u.pilot.log||[]).push({at:Date.now(),msg,...(mode==='cloud'&&me?.email?{by:me.email}:{})})};
+function pilotJoin(u,fixes,v){
+  const active=hasSlot(ucs);
+  u.pilot={st:active?'active':'parked',fixes:fixes||[0,1,2],v:v||'an',reason:active?'':'Waiting for a slot',dec:'',from:0,restarts:0,at:Date.now(),log:[]};
+  plog(u,active?'Joined the pilot in an open slot.':'Joined the parking lot: all five slots were busy.');
+}
+function fsStart(){
+  if(mode==='cloud'&&!canEdit()){toast('Viewers cannot start pilots.');return}
+  const plat=fsPlat(),ts=fs.plan.map(taskOf).filter(Boolean);if(!ts.length)return;
+  for(const t of ts){if(runFor(t))continue;const u=fromTask(t,plat);pilotJoin(u,fixesOn(t),t.v);u.version=0;ucs.push(u);
+    if(mode==='cloud'){clearTimeout(saving[u.id]);saving[u.id]=1;push(u)}}
+  if(mode==='local')LS.set('proves:ucs',ucs);
+  cur=ucs[ucs.length-1]?.id||cur;fs.plan=[];fsSave();view='pilot';render();scrollTo({top:0});burst('Pilot started');
+}
+
+function pilotView(){
+  const plat=fsPlat(),inP=ucs.filter(u=>u.pilot),act=inP.filter(u=>u.pilot.st==='active'),park=inP.filter(u=>u.pilot.st==='parked'),done=inP.filter(u=>u.pilot.st==='done'),others=ucs.filter(u=>!u.pilot);
+  const head=`<div class="fshead"><p class="eyebrow c-ai">Prove it · Pilot board</p><h1>Your pilot</h1></div>`;
+  if(!inP.length)return head+`<p class="goal">No pilot yet. Find the tasks that cost your team the most time, then start up to ${PILOT_MAX} at once.</p><div class="row" style="margin-top:14px"><button class="btn" data-act="view" data-v="find">Find savings</button></div>${othersHtml(others)}`;
+  const ed=canEdit(),open=PILOT_MAX-act.length,pan=pb.panel||{};
+  const tags=u=>`<div class="row" style="gap:6px">${(u.pilot.fixes||[]).map(j=>`<span class="tag ${FIXC[j]}">${esc(fixName(u.pilot.v,j,u.plat))}</span>`).join('')}</div>`;
+  const card=u=>{
+    const r=calc(u),RU=rulesOf(u),wk=r.weeks,ready=wk>=RU.minWeeks,p=u.pilot,go=r.dec[0]==='Go to production',k=u.kpi;
+    const fixP=pan.id===u.id&&pan.k==='fix',parkP=pan.id===u.id&&pan.k==='park';
+    return `<div class="slot"><div class="slh"><b>${esc(u.name)}</b><span class="chip ${ready?'ok':''}">${ready?'Ready to decide':`Week ${wk} of ${RU.minWeeks}`}</span></div>
+<div class="bar" aria-hidden="true"><i style="width:${Math.min(100,Math.round(wk/RU.minWeeks*100))}%"></i></div>
+<p class="note" style="margin:0"><b class="ink">${fmt(num(k.base))} → ${fmt(num(k.target))} ${esc(k.u)}</b> · ${esc(k.n)} · ${isLocked(u)?'target locked':'target locks with the first weekly result'}</p>${tags(u)}
+${p.restarts?`<p class="note" style="margin:0">Measurement restarted ${p.restarts} time${p.restarts===1?'':'s'}; only weeks since the last change count.</p>`:''}
+${ready?`<div class="decbox"><p style="margin:0"><span class="pill ${r.dec[1]}">${esc(r.dec[0])}</span> <span class="note">is what the numbers say.</span></p>${ed?`<div class="row" style="gap:8px"><button class="btn sm" data-act="pdec" data-id="${esc(u.id)}" data-v="go" ${go?'':'disabled title="Go needs a clear result and a passed fairness check"'}>Go to production</button><button class="btn ghost sm" data-act="pdec" data-id="${esc(u.id)}" data-v="iterate">Iterate</button><button class="btn ghost sm" data-act="pdec" data-id="${esc(u.id)}" data-v="stop">Stop</button></div>`:''}</div>`:''}
+<div class="row" style="gap:8px"><button class="btn ghost sm" data-act="pweek" data-id="${esc(u.id)}">Log this week</button><button class="btn ghost sm" data-act="open" data-id="${esc(u.id)}">Open stages</button>${ed?`<button class="btn ghost sm" data-act="pfix" data-id="${esc(u.id)}" aria-expanded="${fixP}">Change fixes</button><button class="btn ghost sm warmb" data-act="ppark" data-id="${esc(u.id)}" aria-expanded="${parkP}">Park it</button>`:''}</div>
+${fixP?`<div class="decbox">${[0,1,2,3].map(j=>{const on=pb.draft.includes(j);return `<button class="laneb sm ${FIXC[j]}${on?' on':''}" data-act="pfixt" data-j="${j}" aria-pressed="${on}"><span class="lt"><b>${esc(fixName(p.v,j,u.plat))}</b><span>${on?'✓ In':'Skip'}</span></span></button>`}).join('')}<p class="note c-warn" style="margin:0">Saving restarts this use case’s measurement, because it is now a different change. The others keep running.</p><div class="row" style="gap:8px"><button class="btn sm" data-act="pfixsave" data-id="${esc(u.id)}">Save and restart</button><button class="btn ghost sm" data-act="pclose">Cancel</button></div></div>`:''}
+${parkP?`<div class="decbox"><p class="note" style="margin:0">Why park it? Its numbers are kept; weekly results pick up again when it comes back.</p><div class="row" style="gap:6px">${PILOT_REASONS.map(x=>`<button class="tpill sm${pb.reason===x?' on':''}" data-act="preason" data-v="${esc(x)}" aria-pressed="${pb.reason===x}">${esc(x)}</button>`).join('')}</div><div class="row" style="gap:8px"><button class="btn sm" data-act="pparkgo" data-id="${esc(u.id)}" ${pb.reason?'':'disabled'}>Park it</button><button class="btn ghost sm" data-act="pclose">Cancel</button></div></div>`:''}
+</div>`};
+  const pcard=u=>{const swapP=pan.id===u.id&&pan.k==='swap',r=calc(u);return `<div class="slot parked"><b>${esc(u.name)}</b><span class="note c-warn">Paused at week ${r.weeks} · ${esc(u.pilot.reason)}</span>${tags(u)}
+${ed?`<div class="row" style="gap:8px"><button class="btn sm warm" data-act="presume" data-id="${esc(u.id)}">${open>0?'Resume':'Swap in'}</button><button class="btn ghost sm" data-act="open" data-id="${esc(u.id)}">Open stages</button><button class="btn ghost sm" data-act="pdrop" data-id="${esc(u.id)}">Drop</button></div>`:''}
+${swapP?`<div class="decbox"><p class="note" style="margin:0">All five slots are busy. Park which one instead?</p>${act.map(a=>`<button class="btn ghost sm" data-act="pswap" data-id="${esc(u.id)}" data-out="${esc(a.id)}" style="justify-content:flex-start">${esc(a.name)} <span class="note">· week ${calc(a).weeks}</span></button>`).join('')}<button class="link" data-act="pclose">Cancel</button></div>`:''}</div>`};
+  const empty=Array.from({length:Math.max(0,open)},(_,i)=>`<div class="slot empty"><b class="note">Open slot ${act.length+i+1}</b>${ed?park.slice(0,2).map(u=>`<button class="btn ghost sm warmb" data-act="presume" data-id="${esc(u.id)}">Resume: ${esc(u.name)}</button>`).join(''):''}<button class="btn ghost sm" data-act="view" data-v="find">Find a new use case →</button></div>`).join('');
+  const hist=inP.flatMap(u=>(u.pilot.log||[]).map(l=>({...l,n:u.name}))).sort((a,b)=>b.at-a.at);
+  const back=act.reduce((a,u)=>a+(u.est?.back||0),0);
+  return head+`<div class="row" style="gap:10px"><span class="chip act">${act.length} of ${PILOT_MAX} active</span><span class="chip">${park.length} parked</span><span class="chip">${done.length} decided</span>${back?`<span class="note">≈ ${fmt(back,0)} team hours a month back if the active ones hit their estimates</span>`:''}</div>
+${open>0?`<p class="c-warn" style="margin:12px 0 0;font-weight:700">${open} slot${open===1?' is':'s are'} open. The goal is five running at once: resume one from the parking lot or add a new one.</p>`:''}
+<h2 class="fsh2">Active</h2><div class="slots">${act.map(card).join('')}${empty}</div>
+${park.length?`<h2 class="fsh2">Parking lot</h2><p class="goal" style="margin:-4px 0 12px">Paused, not dropped. Resume where it stopped, or swap it with an active one.</p><div class="slots">${park.map(pcard).join('')}</div>`:''}
+${done.length?`<h2 class="fsh2">Decided</h2><ul class="donel">${done.map(u=>`<li><a href="#" data-act="open" data-id="${esc(u.id)}">${esc(u.name)}</a><span class="${u.pilot.dec==='Go to production'?'c-good':'note'}">${esc(u.pilot.dec)}</span></li>`).join('')}</ul>`:''}
+${othersHtml(others)}
+<div style="margin-top:22px"><button class="link" data-act="plog" aria-expanded="${pb.log}">${pb.log?'Hide':'Show'} pilot history (${hist.length})</button>${pb.log?`<ol class="histl">${hist.slice(0,60).map(l=>`<li><span class="note">${esc(dstr(l.at))}${l.by?' · '+esc(l.by):''} ·</span> <b>${esc(l.n)}</b>: ${esc(l.msg)}</li>`).join('')}</ol>`:''}</div>`;
+}
+function othersHtml(others){
+  if(!others.length)return '';
+  return `<details class="card others"><summary>Your other use cases (${others.length})</summary><ul class="donel">${others.map(u=>`<li><a href="#" data-act="open" data-id="${esc(u.id)}">${esc(u.name)}</a>${canEdit()?`<button class="btn ghost sm" data-act="padd" data-id="${esc(u.id)}">Add to pilot</button>`:''}</li>`).join('')}</ul></details>`;
+}
+const pilotSummary=()=>{const inP=ucs.filter(u=>u.pilot);if(!inP.length)return '';const act=inP.filter(u=>u.pilot.st==='active');const back=act.reduce((a,u)=>a+(u.est?.back||0),0);
+  return `<div class="card"><div class="kpis"><div><span>Pilot use cases active</span><b>${act.length} of ${PILOT_MAX}</b></div><div><span>Parked</span><b>${inP.filter(u=>u.pilot.st==='parked').length}</b></div><div><span>Team hours a month back <span class="note">estimate for active ones, until measured</span></span><b>≈ ${fmt(back,0)}</b></div></div><p class="note" style="margin:10px 0 0"><button class="link" data-act="view" data-v="pilot">Open the pilot board</button></p></div>`};
+const keepFocus=sel=>{const el=document.querySelector(sel);if(el)el.focus({preventScroll:true})};
+
 function render(){
   const u=U();
   if(STAGE_VIEWS.includes(view))lastStage=view;
-  if(WS_VIEWS.includes(view)&&!u)view='lab';
+  if(WS_VIEWS.includes(view)&&!u)view='find';
   document.body.dataset.view=view;document.body.dataset.mode=mode;
   orgBox();acctBox();orbits();
-  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(b.dataset.v==='ws'&&WS_VIEWS.includes(view))));
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(b.dataset.v==='find'&&view==='help')||(b.dataset.v==='pilot'&&(view==='plan'||WS_VIEWS.includes(view)))));
   const m=$('#main');
   if(view==='signin'){m.innerHTML=signinView();return}
   if(view==='legal'){m.innerHTML=legalView();return}
@@ -731,7 +883,11 @@ function render(){
   if(view==='team'){teamView(m);return}
   if(view==='usage'){usageView(m);return}
   if(view==='feedback'){feedbackView(m);return}
-  if(view==='portfolio'){m.innerHTML=portfolio();return}
+  if(view==='portfolio'){m.innerHTML=pilotSummary()+portfolio();return}
+  if(view==='find'){m.innerHTML=findView();return}
+  if(view==='help'){m.innerHTML=helpView();return}
+  if(view==='plan'){m.innerHTML=planView();return}
+  if(view==='pilot'){m.innerHTML=pilotView();return}
   if(view==='start'){m.innerHTML=startView();return}
   if(view==='lab'){m.innerHTML=(lab.suggest?suggestForm():'')+reviewList()+labView()+`<p class="note" style="margin-top:18px">${NOTICE_IDEAS} <a href="#" data-act="view" data-v="legal">Disclosures</a></p>`;loadComm();return}
   ensure(u);
@@ -746,6 +902,7 @@ function render(){
   outs();
   if(!canEdit())m.querySelectorAll('.panel [data-k],[data-act=addrow],[data-act=delrow],[data-act=additem],[data-act=delitem],[data-act=addstep],[data-act=delstep]').forEach(e=>e.disabled=true);
   if(u.bl.locked&&view==='bl')m.querySelectorAll('.blf [data-k],.blf [data-act]').forEach(e=>e.disabled=true);
+  if(view==='o'&&num(u.pilot?.from)>0){const t=m.querySelector('[data-act=addrow][data-l=log]');if(t)t.insertAdjacentHTML('beforebegin',`<p class="note">The fixes changed after week ${u.pilot.from}, so the decision counts weeks ${u.pilot.from+1} onward. Earlier weeks stay on record.</p>`)}
   if(isLocked(u))m.querySelectorAll(LOCK_SEL).forEach(e=>{e.disabled=true;e.title='Locked when the pilot started'});
   m.querySelectorAll('[data-k^="guards."]').forEach(e=>{const x=e.dataset.k.match(/^guards\.(\d+)\.(base|limit)$/);if(x&&guardIsDefault(u,+x[1],x[2])){e.classList.add('isdflt');e.title='Starting suggestion from the template. Replace it with your own number.'}});
 }
@@ -811,6 +968,39 @@ document.addEventListener('click',async e=>{
   else if(a==='del'&&u){if(armed===u.id){armed=null;remove(u)}else{armed=u.id;b.textContent='Click again to delete'}}
   else if(a==='copyhyp'||a==='copymd'){const txt=a==='copymd'?md(u):(document.querySelector('.hyp')?.textContent||'');try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch(err){b.textContent='Select the text to copy'}}
   else if(a==='dl'&&u){const url=URL.createObjectURL(new Blob([md(u)],{type:'text/markdown'}));const x=document.createElement('a');x.href=url;x.download=(u.name.replace(/[^\w\- ]+/g,'').trim()||'scorecard')+'.md';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  /* Find savings and the pilot board */
+  else if(a==='fst'){const id=b.dataset.id;fs.sel[id]=!fs.sel[id];if(!fs.sel[id])fs.plan=fs.plan.filter(x=>x!==id);fsSave();render();keepFocus(`[data-act=fst][data-id="${id}"]`)}
+  else if(a==='fsq'){fs.q=!fs.q;render();keepFocus('[data-act=fsq]')}
+  else if(a==='fsown'){fs.own=true;render();$('#fs-own')?.focus()}
+  else if(a==='fsadd'){const n=($('#fs-own')?.value||'').trim();if(n.length<3){toast('Describe the task in a few words.');return}const id='c'+Date.now().toString(36);fs.custom.push({id,n:n.slice(0,80),apps:['Email','Spreadsheet','ATS'],hops:['copy','re-type'],h:2,p:2,share:40,mix:[35,35,15,15],L:['Connect the apps involved so records move on their own.','Add rules: when a status changes, send the next message or create the next task.','Use AI only for the reading, sorting or writing step that still needs judgement.'],v:'an',tpl:'task',kpi2:'Error or rework rate',fo:{}});fs.sel[id]=true;fs.own=false;fsSave();render()}
+  else if(a==='fsn'){const t=taskOf(b.dataset.id),k=b.dataset.k,d=+b.dataset.d;if(!t)return;const L={h:[1,40,1],p:[1,500,1],share:[5,90,5]}[k];fs[k][t.id]=Math.max(L[0],Math.min(L[1],tv(t,k)+d*L[2]));fsSave();render();keepFocus(`[data-act=fsn][data-id="${t.id}"][data-k=${k}][data-d="${b.dataset.d}"]`)}
+  else if(a==='fsopen'){const id=b.dataset.id;fs.open=fs.open===id?null:id;render();keepFocus(`[data-act=fsopen][data-id="${id}"]`)}
+  else if(a==='fslane'){const id=b.dataset.id,j=+b.dataset.j,o=fs.off[id]=fs.off[id]||{};if(!o[j]&&[0,1,2,3].filter(x=>!o[x]).length===1){toast('Keep at least one fix.');return}o[j]=!o[j];fsSave();render();keepFocus(`[data-act=fslane][data-id="${id}"][data-j="${j}"]`)}
+  else if(a==='fsex'){const id=b.dataset.id;fs.ex[id]=!fs.ex[id];render();keepFocus(`[data-act=fsex][data-id="${id}"]`)}
+  else if(a==='fsplan'){const id=b.dataset.id;if(fs.plan.includes(id))fs.plan=fs.plan.filter(x=>x!==id);else if(fs.plan.length<PILOT_MAX)fs.plan.push(id);fsSave();render();keepFocus(`[data-act=fsplan][data-id="${id}"]`)}
+  else if(a==='fsstart'){fsStart()}
+  else if(/^p(fix|fixt|fixsave|park|reason|parkgo|resume|swap|drop|dec|add)$/.test(a)&&mode==='cloud'&&!canEdit()){toast('Viewers cannot change the pilot.')}
+  else if(a==='pweek'){cur=b.dataset.id;view='o';render();toPanel()}
+  else if(a==='pclose'){pb.panel=null;render()}
+  else if(a==='plog'){pb.log=!pb.log;render();keepFocus('[data-act=plog]')}
+  else if(a==='pfixt'){const j=+b.dataset.j;pb.draft=pb.draft.includes(j)?pb.draft.filter(x=>x!==j):pb.draft.concat(j).sort();render();keepFocus(`[data-act=pfixt][data-j="${j}"]`)}
+  else if(a==='preason'){pb.reason=b.dataset.v;render();keepFocus(`[data-act=preason][data-v="${b.dataset.v}"]`)}
+  else if(/^p(fix|fixsave|park|parkgo|resume|swap|drop|dec|add)$/.test(a)){
+    const x=ucs.find(v=>v.id===b.dataset.id);if(!x)return;const name=v=>fixName(x.pilot?.v,v,x.plat);
+    if(a==='padd'){if(x.pilot)return;pilotJoin(x,[0,1,2],'an')}
+    else if(a==='pfix'){pb.panel=pb.panel?.id===x.id&&pb.panel.k==='fix'?null:{id:x.id,k:'fix'};pb.draft=[...(x.pilot.fixes||[])];render();return}
+    else if(a==='ppark'){pb.panel=pb.panel?.id===x.id&&pb.panel.k==='park'?null:{id:x.id,k:'park'};pb.reason='';render();return}
+    else if(a==='pfixsave'){if(!pb.draft.length){toast('Keep at least one fix.');return}x.pilot.fixes=[...pb.draft];x.pilot.from=(x.log||[]).length;x.pilot.restarts=(x.pilot.restarts||0)+1;plog(x,`Fixes changed to ${pb.draft.map(name).join(', ')}. Measurement restarted; earlier weeks no longer count toward the decision.`)}
+    else if(a==='pparkgo'){if(!pb.reason)return;x.pilot.st='parked';x.pilot.reason=pb.reason;plog(x,`Parked at week ${calc(x).weeks} (${pb.reason}).`)}
+    else if(a==='presume'){if(!hasSlot(ucs)){pb.panel={id:x.id,k:'swap'};render();return}x.pilot.st='active';x.pilot.reason='';plog(x,`Resumed at week ${calc(x).weeks}.`)}
+    else if(a==='pswap'){const y=ucs.find(v=>v.id===b.dataset.out);if(!y||y.pilot?.st!=='active')return;y.pilot.st='parked';y.pilot.reason='Swapped out for '+x.name;plog(y,`Parked at week ${calc(y).weeks} to make room for ${x.name}.`);x.pilot.st='active';x.pilot.reason='';plog(x,`Swapped in at week ${calc(x).weeks}, in place of ${y.name}.`);save(y)}
+    else if(a==='pdrop'){x.pilot.st='done';x.pilot.dec='Dropped';plog(x,'Dropped. Its record is kept.')}
+    else if(a==='pdec'){const r=calc(x),v=b.dataset.v;
+      if(v==='go'&&r.dec[0]!=='Go to production'){toast('Go needs a clear result and a passed fairness check.');return}
+      if(v==='iterate'){x.pilot.from=(x.log||[]).length;x.pilot.restarts=(x.pilot.restarts||0)+1;plog(x,`Iterate at week ${r.weeks}: adjust it and run again. Measurement restarted.`)}
+      else{x.pilot.st='done';x.pilot.dec=v==='go'?'Go to production':'Stopped';plog(x,`Decided “${x.pilot.dec}” at week ${r.weeks}. Its slot is open.`)}}
+    pb.panel=null;save(x);render();
+  }
   /* Idea Lab */
   else if(a==='setplat'){LS.set('proves:plat',b.dataset.p);render()}
   else if(a==='changeplat'){LS.del('proves:plat');render()}
@@ -856,14 +1046,14 @@ document.addEventListener('click',async e=>{
   else if(a==='vote'){try{await api('POST',`/feedback/${b.dataset.id}/vote`);render()}catch(err){toast(err.message)}}
   else if(a==='triage'){const id=b.dataset.id;try{await api('PATCH',`/feedback/${id}`,{status:$('#st-'+id).value,response:$('#rs-'+id).value,public:$('#pb-'+id).checked});toast('Saved.')}catch(err){toast(err.message)}}
 });
-document.addEventListener('change',async e=>{if(e.target.id==='orgsel'){org=e.target.value;comm.loaded=false;try{await loadOrg()}catch(err){toast(err.message)}}});
+document.addEventListener('change',async e=>{if(e.target.id==='fsplat'){LS.set('proves:plat',e.target.value);render();keepFocus('#fsplat');return}if(e.target.id==='orgsel'){org=e.target.value;comm.loaded=false;try{await loadOrg()}catch(err){toast(err.message)}}});
 
 /* ---------- boot ---------- */
-function enterLocal(){mode='local';LS.set('proves:local',1);ucs=(LS.get('proves:ucs')||[]).map(ensure);cur=ucs[0]?.id||null;view=cur?'p':'lab';setStatus(CFG?'Saved in this browser only.':'Demo: your work stays in this browser.');render()}
+function enterLocal(){mode='local';LS.set('proves:local',1);ucs=(LS.get('proves:ucs')||[]).map(ensure);cur=ucs[0]?.id||null;view=ucs.some(x=>x.pilot)?'pilot':'find';setStatus(CFG?'Saved in this browser only.':'Demo: your work stays in this browser.');render()}
 async function loadOrg(){
   LS.set('proves:org',org);
   ucs=(await api('GET',`/orgs/${org}/usecases`)).map(ensure).sort((a,b)=>(a.created||0)-(b.created||0));
-  cur=ucs.some(x=>x.id===cur)?cur:ucs[0]?.id||null;view=cur?'p':'lab';
+  cur=ucs.some(x=>x.id===cur)?cur:ucs[0]?.id||null;view=ucs.some(x=>x.pilot)?'pilot':'find';
   setStatus(canEdit()?'Changes save to your organization as you type.':'You have view-only access.');render();
 }
 async function enterCloud(){

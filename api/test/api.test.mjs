@@ -161,6 +161,10 @@ test('edit history records who changed which numbers, folding rapid edits togeth
   assert.equal((await call(h, 'GET', `${url}/history`, 'mallory')).status, 403);
 
   // the diff speaks in plain words and ignores unchanged fields
+  const pd = diffUseCase({ pilot: { st: 'active', fixes: [0, 1, 2], from: 0 } }, { pilot: { st: 'parked', reason: 'Team is busy', fixes: [0, 1], from: 4 } });
+  assert.ok(pd.some((x) => x.f === 'Pilot status' && x.from === 'active' && x.to === 'parked (Team is busy)'));
+  assert.ok(pd.some((x) => x.f === 'Pilot fixes' && x.to === 'Integration, Automation'));
+  assert.ok(pd.some((x) => x.f === 'Pilot measurement starts at week' && x.to === '5'));
   const d = diffUseCase({ gates: { o: [1] }, log: [{ pilot: 30 }] }, { gates: { o: [1, 1] }, log: [{ pilot: 28 }] });
   assert.deepEqual(d.map((c) => c.f).sort(), ['Operate checklist item 2', 'Week 1: pilot result']);
   assert.deepEqual(mergeChanges([{ f: 'x', from: '1', to: '2' }], [{ f: 'x', from: '2', to: '1' }]), []);
