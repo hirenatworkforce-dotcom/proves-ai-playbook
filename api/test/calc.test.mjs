@@ -199,7 +199,7 @@ test('after the fixes change, only later weeks count toward the decision', () =>
 test('every Find savings task is well formed and points at real data', () => {
   const c = { module: { exports: {} } };
   vm.createContext(c);
-  vm.runInContext(readFileSync(new URL('data.js', web), 'utf8') + '\n;Object.assign(globalThis,{T,TASKS,TASK_GROUPS,TASK_QS,FIX,AI_VERB,IDEAS,PLAT,HUB});', c);
+  vm.runInContext(readFileSync(new URL('data.js', web), 'utf8') + '\n;Object.assign(globalThis,{T,TASKS,TASK_GROUPS,XRAY_ROLES,XR_WHY,GUIDE,FIX,AI_VERB,IDEAS,PLAT,HUB});', c);
   const ids = new Set(c.TASKS.map((t) => t.id));
   assert.equal(ids.size, c.TASKS.length);
   for (const t of c.TASKS) {
@@ -213,7 +213,20 @@ test('every Find savings task is well formed and points at real data', () => {
   }
   const grouped = c.TASK_GROUPS.flatMap(([, g]) => g);
   assert.deepEqual([...grouped].sort(), [...ids].sort(), 'every task is in exactly one group');
-  for (const [q, id] of c.TASK_QS) assert.ok(ids.has(id), q);
+  // Week X-ray: every role's week points at real tasks and fits in 40 hours.
+  for (const [k, r] of Object.entries(c.XRAY_ROLES)) {
+    let sum = 0;
+    for (const [id, h] of r.blocks) {
+      assert.ok(id.startsWith('p:') || ids.has(id), `${k}: ${id}`);
+      assert.ok(h > 0, `${k}: ${id} hours`);
+      sum += h;
+    }
+    assert.ok(sum <= 40, `${k} adds up to ${sum} hours`);
+    assert.ok(r.ppl >= 1 && r.n && r.d, k);
+  }
+  assert.equal(c.XR_WHY.length, 5);
+  // The tour's four starting topics exist.
+  for (const k of ['start', 'find', 'board', 'o']) assert.ok(c.GUIDE.some((g) => g.k === k), `tour topic ${k}`);
   assert.equal(c.FIX.length, 4);
   // Figures from the Avature Use Case Idea Hub are tagged as vendor figures and link to the hub page they came from.
   const hub = c.IDEAS.filter((x) => x.id.startsWith('hub-'));
