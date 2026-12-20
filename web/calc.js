@@ -25,10 +25,12 @@ function tTest(xs,mu0=0){
 }
 // Is the pilot's improvement bigger than normal week-to-week swings?
 // Control design: paired test on each week's pilot-versus-control gap. Before-and-after: pilot weeks against the baseline.
+// Weeks that count for the decision: those logged since the latest change of fixes (pilot.from).
+const logOf=u=>(u.log||[]).slice(Math.max(0,Math.floor(num(u.pilot?.from)||0)));
 function confidence(u){
   const down=u.kpi.dir==='down',ctl=u.design==='control';
   const gaps=[];
-  for(const w of u.log||[]){const p=num(w.pilot);if(p==null)continue;
+  for(const w of logOf(u)){const p=num(w.pilot);if(p==null)continue;
     const ref=ctl?num(w.ctrl):num(u.kpi.base);if(ref==null)continue;
     gaps.push(down?ref-p:p-ref)}
   const t=tTest(gaps,0);
@@ -61,16 +63,25 @@ const pilotStarted=u=>(u.log||[]).some(w=>num(w.pilot)!=null);
 const lockSnapshot=u=>({target:u.kpi.target,thr:u.kpi.thr,dir:u.kpi.dir,limits:u.guards.map(g=>g.limit),rules:rulesOf(u)});
 const isLocked=u=>!!u.kpiLock&&!u.kpiLock.open;
 
+/* ---------- Find savings and the pilot board ---------- */
+// Up to five use cases run at once. Hours a month = hours a week each × people × 4.33 weeks.
+const PILOT_MAX=5;
+const taskMo=(h,p)=>Math.round((num(h)||0)*(num(p)||0)*4.33);
+const taskBack=(h,p,share)=>Math.round(taskMo(h,p)*(num(share)||0)/100);
+const pilotSt=u=>u&&u.pilot?u.pilot.st:null;
+const activeCount=list=>list.filter(u=>pilotSt(u)==='active').length;
+const hasSlot=list=>activeCount(list)<PILOT_MAX;
+
 /* ---------- calculations ---------- */
 const tplOf=u=>T.find(t=>t.id===u.tpl)||T[0];
 function calc(u){
   const r={};const s=u.sc;
   r.score=Math.round(((s.value*.3+s.vol*.2+s.meas*.2+s.feas*.2+(6-s.risk)*.1))*20);
   r.verdict=r.score>=70?['Strong first pilot','ok']:r.score>=50?['Viable: shore up the weak scores','mid']:['Park it for now','no'];
-  const L=u.log.filter(w=>num(w.pilot)!=null);
+  const LG=logOf(u),L=LG.filter(w=>num(w.pilot)!=null);
   const last=L.slice(-4);const avg=k=>{const v=last.map(w=>num(w[k])).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
   r.weeks=L.length;r.pilot=avg('pilot');r.ctrl=avg('ctrl');
-  const ad=u.log.slice(-2).map(w=>num(w.act)).filter(x=>x!=null);r.adopt=ad.length?ad.reduce((a,b)=>a+b,0)/ad.length:null;
+  const ad=LG.slice(-2).map(w=>num(w.act)).filter(x=>x!=null);r.adopt=ad.length?ad.reduce((a,b)=>a+b,0)/ad.length:null;
   const k=u.kpi,down=k.dir==='down',base=num(k.base);
   const ref=(u.design==='control'&&r.ctrl!=null)?r.ctrl:base;r.refName=(u.design==='control'&&r.ctrl!=null)?'control':'baseline';
   const imp=(a,b)=>a==null||b==null||b===0?null:(down?(b-a)/b:(a-b)/b);
@@ -117,4 +128,4 @@ function calc(u){
   return r;
 }
 
-if(typeof module!=='undefined')module.exports={num,fmt,pct,RULES_D,rulesOf,FAIR_MIN,tTest,tP,confidence,confText,ROI_D,roiDefaults,roiLeft,estState,kpiDefaults,guardDefaults,kpiIsDefault,guardIsDefault,pilotStarted,lockSnapshot,isLocked,tplOf,calc};
+if(typeof module!=='undefined')module.exports={logOf,PILOT_MAX,taskMo,taskBack,pilotSt,activeCount,hasSlot,num,fmt,pct,RULES_D,rulesOf,FAIR_MIN,tTest,tP,confidence,confText,ROI_D,roiDefaults,roiLeft,estState,kpiDefaults,guardDefaults,kpiIsDefault,guardIsDefault,pilotStarted,lockSnapshot,isLocked,tplOf,calc};

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PROVES - Your AI Playbook for Recruitment</title>
-<meta name="claude:search" content="PROVES is an open-source app that takes recruiting AI use cases from idea to production. Teams pick their platform (Avature, Workday, SAP SuccessFactors, Phenom, Eightfold AI, Ashby, Workable, Juicebox, Deel or another), find ideas with published, linked results in an Idea Lab, break each into automation, AI and integration, lock a baseline, and track six stages around an orbit dial to a measured result. Deep-sea dark design with coral and aqua. Also called a pilot-to-production tracker or AI value scorecard.">
-<meta name="description" content="Open-source playbook that takes recruiting AI use cases from idea to production with measured outcomes.">
+<meta name="claude:search" content="PROVES is an open-source app that takes recruiting AI use cases from idea to production. Teams start from “Where is your team losing time?”, pick the manual tasks that bounce between applications, see how integration, automation and AI (analyze, generate, act) plus features already in their platform could help, and run up to five pilot use cases at once with a parking lot. They pick their platform (Avature, Workday, SAP SuccessFactors, Phenom, Eightfold AI, Ashby, Workable, Juicebox, Deel or another), find ideas with published, linked results in an Idea Lab, break each into automation, AI and integration, lock a baseline, and track six stages around an orbit dial to a measured result. Deep-sea dark design with coral and aqua. Also called a pilot-to-production tracker or AI value scorecard.">
+<meta name="description" content="Find where your recruiting team loses time across applications, then prove which mix of integration, automation and AI gets it back. Open source.">
 <meta name="theme-color" content="#04181d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2304181d'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%232a5a61' stroke-width='4'/%3E%3Cpath d='M16 6a10 10 0 0 1 9.5 13' fill='none' stroke='%23ff8a6b' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%238ee8ff'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -15,15 +15,15 @@
 <body data-mode="signedout">
 <div class="demo" id="demo" hidden>Demo version: your work stays in this browser. <a id="live" href="#" hidden style="color:inherit">Open the team app</a></div>
 <header class="top"><div class="in">
-<a class="brand" href="#" data-act="view" data-v="lab" aria-label="PROVES, AI Recruitment Playbook, home"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12" fill="none" stroke="#2a5a61" stroke-width="4"/><path d="M15 3a12 12 0 0 1 11.4 15.7" fill="none" stroke="#ff8a6b" stroke-width="4" stroke-linecap="round"/><circle cx="15" cy="15" r="3.5" fill="#8ee8ff"/></svg><span class="bname">PROVES<small>AI Recruitment Playbook</small></span></a>
-<nav id="views" aria-label="Main"><button data-act="view" data-v="lab">Idea Lab</button><button data-act="ws" data-v="ws">Orbit</button><button data-act="view" data-v="portfolio">Portfolio</button><button data-act="view" data-v="team">Team</button><button data-act="view" data-v="usage">Usage</button><button data-act="view" data-v="feedback">Feedback</button></nav>
+<a class="brand" href="#" data-act="view" data-v="find" aria-label="PROVES, AI Recruitment Playbook, home"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12" fill="none" stroke="#2a5a61" stroke-width="4"/><path d="M15 3a12 12 0 0 1 11.4 15.7" fill="none" stroke="#ff8a6b" stroke-width="4" stroke-linecap="round"/><circle cx="15" cy="15" r="3.5" fill="#8ee8ff"/></svg><span class="bname">PROVES<small>AI Recruitment Playbook</small></span></a>
+<nav id="views" aria-label="Main"><button data-act="view" data-v="find">Find savings</button><button data-act="view" data-v="pilot">Prove it</button><button data-act="view" data-v="lab">Idea Lab</button><button data-act="view" data-v="portfolio">Portfolio</button><button data-act="view" data-v="team">Team</button><button data-act="view" data-v="usage">Usage</button><button data-act="view" data-v="feedback">Feedback</button></nav>
 <div id="acct" class="acct"></div>
 </div></header>
 <div class="page">
 <aside>
 <span class="lbl">Your orbits</span>
 <ul id="list" aria-label="Use cases"></ul>
-<button class="launch" data-act="view" data-v="lab">+ Launch a new orbit</button>
+<button class="launch" data-act="view" data-v="find">+ Find a new use case</button>
 <div id="org" style="display:grid;gap:6px;margin-top:8px"></div>
 <p id="store"></p>
 </aside>

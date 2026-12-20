@@ -57,6 +57,14 @@ export function diffUseCase(a = {}, b = {}) {
     const ca = a.gates?.[s] || [], cb = b.gates?.[s] || [];
     for (let i = 0; i < Math.max(ca.length, cb.length); i++) add(`${STAGE[s]} checklist item ${i + 1}`, ca[i] ? 'ticked' : 'not ticked', cb[i] ? 'ticked' : 'not ticked');
   }
+  // The pilot board: status, parking reason, fixes and decisions.
+  const FIXN = ['Integration', 'Automation', 'AI', 'Already in your platform'];
+  const pst = (p) => (!p ? 'not in the pilot' : p.st === 'parked' ? `parked (${p.reason || 'no reason given'})` : p.st === 'done' ? `decided: ${p.dec || '–'}` : 'active');
+  add('Pilot status', pst(a.pilot), pst(b.pilot));
+  if (a.pilot && b.pilot) {
+    add('Pilot fixes', (a.pilot.fixes || []).map((j) => FIXN[j]).join(', '), (b.pilot.fixes || []).map((j) => FIXN[j]).join(', '));
+    add('Pilot measurement starts at week', (a.pilot.from || 0) + 1, (b.pilot.from || 0) + 1);
+  }
   // A reason given when unlocking the target is part of the record.
   const reasons = (x) => (x.kpiLog || []).filter((e) => e.kind === 'unlock').map((e) => e.reason);
   const ra = reasons(a), rb = reasons(b);

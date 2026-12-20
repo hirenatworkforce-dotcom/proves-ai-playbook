@@ -167,3 +167,59 @@ test('every platform has feature names for every template and an AI-at-a-glance 
   // WordPress-style ?p= short links break for visitors
   for (const x of ctx3.IDEAS) assert.ok(!/[?&]p=\d/.test(x.src), x.id);
 });
+
+// Find savings and the pilot board
+test('hours a month and hours back use 4.33 weeks a month', () => {
+  assert.equal(C.taskMo(6, 4), 104);
+  assert.equal(C.taskBack(6, 4, 60), 62);
+  assert.equal(C.taskMo('', 4), 0);
+});
+
+test('no more than five use cases are active at once', () => {
+  const list = (n, st = 'active') => Array.from({ length: n }, () => ({ pilot: { st } }));
+  assert.equal(C.PILOT_MAX, 5);
+  assert.equal(C.activeCount([...list(3), ...list(2, 'parked'), {}]), 3);
+  assert.equal(C.hasSlot(list(4)), true);
+  assert.equal(C.hasSlot(list(5)), false);
+  assert.equal(C.hasSlot([...list(5, 'parked'), ...list(4)]), true);
+});
+
+test('after the fixes change, only later weeks count toward the decision', () => {
+  const u = pilot();
+  const before = C.calc(u);
+  assert.equal(before.weeks, 8);
+  u.pilot = { st: 'active', from: 5 };
+  const after = C.calc(u);
+  assert.equal(after.weeks, 3);
+  assert.equal(after.dec[0], 'Keep running');
+  assert.equal(C.confidence(u).n, 3);
+  assert.equal(C.logOf(u).length, 3);
+});
+
+test('every Find savings task is well formed and points at real data', () => {
+  const c = { module: { exports: {} } };
+  vm.createContext(c);
+  vm.runInContext(readFileSync(new URL('data.js', web), 'utf8') + '\n;Object.assign(globalThis,{T,TASKS,TASK_GROUPS,TASK_QS,FIX,AI_VERB,IDEAS,PLAT,HUB});', c);
+  const ids = new Set(c.TASKS.map((t) => t.id));
+  assert.equal(ids.size, c.TASKS.length);
+  for (const t of c.TASKS) {
+    assert.ok(c.T.find((x) => x.id === t.tpl), `${t.id} template`);
+    assert.equal(t.mix.reduce((a, b) => a + b, 0), 100, `${t.id} mix`);
+    assert.equal(t.L.length, 3, `${t.id} actions`);
+    assert.equal(t.hops.length, t.apps.length - 1, `${t.id} hand-offs`);
+    assert.ok(c.AI_VERB[t.v], `${t.id} AI verb`);
+    assert.ok(t.share >= 5 && t.share <= 90 && t.h > 0 && t.p > 0, `${t.id} numbers`);
+    for (const p of Object.keys(t.fo)) assert.ok(c.PLAT[p], `${t.id} override platform ${p}`);
+  }
+  const grouped = c.TASK_GROUPS.flatMap(([, g]) => g);
+  assert.deepEqual([...grouped].sort(), [...ids].sort(), 'every task is in exactly one group');
+  for (const [q, id] of c.TASK_QS) assert.ok(ids.has(id), q);
+  assert.equal(c.FIX.length, 4);
+  // Figures from the Avature Use Case Idea Hub are tagged as vendor figures and link to the hub page they came from.
+  const hub = c.IDEAS.filter((x) => x.id.startsWith('hub-'));
+  assert.equal(hub.length, 8);
+  for (const x of hub) {
+    assert.equal(x.kind, 'vendorfig', x.id);
+    assert.ok(Object.values(c.HUB).includes(x.src), x.id);
+  }
+});
