@@ -692,7 +692,10 @@ function orbits(){
   $('#list').innerHTML=ucs.map(x=>{const r=calc(x),[d,t]=totals(r),p=Math.round(d/t*100);return `<li><button class="orb ${x.id===cur&&WS_VIEWS.includes(view)?'on':''}" data-act="open" data-id="${esc(x.id)}">${miniRing(p,r.dec[1]==='ok'?'var(--pass)':'var(--act)')}<span><b>${esc(x.name)}</b><small>${esc(PSHORT[x.plat])} · ${p}%</small></span></button></li>`}).join('');
 }
 /* ---------- guide ---------- */
-let guideTab=0;const guideSeen=new Set([0]);
+let guideTab=0,guideAll=false;const guideSeen=new Set([0]);
+// The tour shows the few topics needed to get started; the stages and tools are one click away.
+const GUIDE_CORE=['start','find','board','o'];
+const guideList=()=>GUIDE.map((x,j)=>j).filter(j=>guideAll||GUIDE_CORE.includes(GUIDE[j].k));
 function guideTry(g){
   if(mode==='signedout')return `<button class="btn try" data-act="local">Try it without an account</button>`;
   if(g.stage){const s=ST.find(x=>x.k===g.stage);return U()?`<button class="btn try" data-act="ws" data-v="${g.stage}">Open ${esc(s.n)} in your use case</button>`:`<button class="btn try" data-act="example" data-v="${g.stage}">See ${esc(s.n)} in the worked example</button>`}
@@ -700,8 +703,9 @@ function guideTry(g){
   return `<button class="btn try" data-act="${g.go[0]}" data-v="${g.go[1]}">${esc(g.go[2])}</button>`;
 }
 function guideView(){
-  const i=guideTab,g=GUIDE[i],st=g.stage?ST.find(s=>s.k===g.stage):null,gate=g.stage?GATES[g.stage]:null,nx=GUIDE[i+1];
-  const tabs=`<div class="gtabs" role="tablist" aria-label="Tour topics">${GUIDE.map((x,j)=>`<button role="tab" id="gt-${x.k}" aria-selected="${j===i}" aria-controls="gpanel" tabindex="${j===i?0:-1}" class="${j===i?'on':''}${x.stage?' stg':''}${guideSeen.has(j)&&j!==i?' seen':''}" data-act="gtab" data-i="${j}"><b class="L">${esc(x.L)}</b><span>${esc(x.tn||x.n)}</span></button>`).join('')}</div>`;
+  if(!guideList().includes(guideTab))guideAll=true;
+  const L=guideList(),pos=L.indexOf(guideTab),i=guideTab,g=GUIDE[i],st=g.stage?ST.find(s=>s.k===g.stage):null,gate=g.stage?GATES[g.stage]:null,nx=GUIDE[L[pos+1]],pv=L[pos-1];
+  const tabs=`<div class="gtabs" role="tablist" aria-label="Tour topics">${L.map(j=>[GUIDE[j],j]).map(([x,j])=>`<button role="tab" id="gt-${x.k}" aria-selected="${j===i}" aria-controls="gpanel" tabindex="${j===i?0:-1}" class="${j===i?'on':''}${x.stage?' stg':''}${guideSeen.has(j)&&j!==i?' seen':''}" data-act="gtab" data-i="${j}"><b class="L">${esc(x.L)}</b><span>${esc(x.tn||x.n)}</span></button>`).join('')}</div><p class="note" style="margin:-4px 0 14px"><button class="link" data-act="gall" aria-expanded="${guideAll}">${guideAll?'Show fewer topics':`Show all stages and tools (${GUIDE.length-GUIDE_CORE.length} more)`}</button></p>`;
   const extra=g.k==='start'?`<div class="card"><h3>The six stages <span class="note">about 16 weeks for a first pilot</span></h3><div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.w)}</small></div>`).join('')}</div></div>`
     :g.k==='tools'||g.k==='lab'?`<div class="card"><h3>The three lenses <span class="note">how PROVES sorts every idea</span></h3><div class="glens">${['auto','ai','int'].map(L=>`<div class="${L}"><b>${LENS[L].n}</b><span>${esc({auto:'Follows a fixed rule: “when this happens, do that.”',ai:'Reads, judges or writes, like a person would.',int:'Moves data between two systems so nobody retypes it.'}[L])}</span></div>`).join('')}</div></div>`:'';
   return `<div class="labhead"><div><h1>Guided tour</h1><p class="goal">Learn PROVES in a few minutes. Pick a topic, or press Next.${mode==='signedout'?' <button class="link" data-act="welcome">Back to welcome</button>':''}</p></div></div>
@@ -711,7 +715,7 @@ ${tabs}
 <div class="gbody"><div class="card"><h3>What you do</h3><ol class="gsteps">${g.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>
 <div class="gside"><div class="card gex"><h3>Example</h3><p>${esc(g.ex)}</p></div>${gate?`<div class="card"><h3>Done when</h3><ul class="gdone">${gate.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}</div></div>
 ${extra}
-<div class="gnav"><button class="btn ghost" data-act="gtab" data-i="${i-1}" ${i?'':'disabled'}>← Back</button><span class="gcount" aria-live="polite">${i+1} of ${GUIDE.length}</span>${guideTry(g)}${nx?`<button class="btn" data-act="gtab" data-i="${i+1}">Next: ${esc(nx.n)} →</button>`:`<button class="btn" data-act="gtab" data-i="0">Start over</button>`}</div>
+<div class="gnav"><button class="btn ghost" data-act="gtab" data-i="${pv??-1}" ${pv!=null?'':'disabled'}>← Back</button><span class="gcount" aria-live="polite">${pos+1} of ${L.length}</span>${guideTry(g)}${nx?`<button class="btn" data-act="gtab" data-i="${L[pos+1]}">Next: ${esc(nx.n)} →</button>`:`<button class="btn" data-act="gtab" data-i="0">Start over</button>`}</div>
 </section>`;
 }
 function signinView(){
@@ -720,22 +724,19 @@ function signinView(){
 <div class="row" style="margin:24px 0"><button class="btn" data-act="signin" ${CFG?'':'disabled'}>Sign in or create an account</button><button class="btn ghost" data-act="local">Try it without an account</button><button class="link" data-act="guide" data-k="start">New here? Take the guided tour</button></div>
 <div class="flow">${ST.map(s=>`<div><b class="L">${s.n[0]}</b><span>${s.n}</span><small>${esc(s.goal)}</small></div>`).join('')}</div>`;
 }
-/* ---------- Find savings: tasks, what can help, pilot plan and the pilot board ---------- */
-// Choices made before a pilot starts stay in this browser. Pilot use cases are ordinary use cases with a
-// pilot record, so they save, sync and keep change history like everything else.
-const fs=Object.assign({sel:{},h:{},p:{},share:{},off:{},plan:[],custom:[]},LS.get('proves:fs')||{},{open:null,ex:{},q:false,own:false});
-const fsSave=()=>LS.set('proves:fs',{sel:fs.sel,h:fs.h,p:fs.p,share:fs.share,off:fs.off,plan:fs.plan,custom:fs.custom});
+/* ---------- Find savings: the Week X-ray, then the pilot board ---------- */
+// The X-ray sketches one person's week for a role, the person corrects it, then it shows the hours spent moving
+// information between apps and how much a mix of fixes could give back. Choices stay in this browser until a pilot
+// starts; pilot use cases are ordinary use cases with a pilot record, so they save, sync and keep history.
+const xr=Object.assign({step:'role',role:'coord',adj:{},ppl:{},add:{},lev:{int:false,auto:false,ai:false,plat:false},why:null,picks:null},LS.get('proves:xr')||{});
+const xrSave=()=>LS.set('proves:xr',xr);
 const pb={panel:null,draft:[],reason:'',log:false};
 const fsPlat=()=>myPlat()||'other';
-const allTasks=()=>TASKS.concat(fs.custom);
-const taskOf=id=>allTasks().find(t=>t.id===id);
-const tv=(t,k)=>fs[k][t.id]??t[k];
-const tMo=t=>taskMo(tv(t,'h'),tv(t,'p'));
+const taskOf=id=>TASKS.find(t=>t.id===id);
 const platWord=p=>!p||p==='other'?'your platform':PSHORT[p];
 const FIXC=['int','auto','ai','plat'];
+const LEVK=['int','auto','ai','plat'];
 const fixName=(v,j,plat)=>j===2?'AI · '+AI_VERB[v||'an']:j===3?'Already in '+platWord(plat):FIX[j].n;
-const fixesOn=t=>[0,1,2,3].filter(j=>!(fs.off[t.id]||{})[j]);
-const picked=()=>allTasks().filter(t=>fs.sel[t.id]).sort((a,b)=>tMo(b)-tMo(a));
 function platFeature(t,plat){
   if(t.fo&&t.fo[plat])return t.fo[plat];
   const tp=T.find(x=>x.id===t.tpl);
@@ -743,69 +744,101 @@ function platFeature(t,plat){
   if(tp&&tp.id!=='task')return 'Look for '+tp.f.other+' in your platform';
   return t.id==='reports'?'Built-in reports and dashboards in '+platWord(plat):'Workflow rules and AI features in '+platWord(plat);
 }
-const taskExamples=(t,plat)=>t.tpl==='task'?[]:IDEAS.filter(i=>i.tpl===t.tpl).sort((a,b)=>(b.plat===plat)-(a.plat===plat));
-const stepper=(t,k,lab,unit='')=>`<div class="stepper"><span class="note">${lab}</span><div><button data-act="fsn" data-id="${esc(t.id)}" data-k="${k}" data-d="-1" aria-label="${esc(lab)}: less">−</button><b>${tv(t,k)}${unit}</b><button data-act="fsn" data-id="${esc(t.id)}" data-k="${k}" data-d="1" aria-label="${esc(lab)}: more">+</button></div></div>`;
 const runFor=t=>ucs.find(u=>u.task===t.id&&u.pilot&&u.pilot.st!=='done');
+const half=n=>Math.round(n*2)/2;
+const hfmt=n=>fmt(half(n),1).replace(/\.0$/,'');
+
+// The week for the chosen role: tasks (with hours the person set), people work, and everything else up to 40 hours.
+function xrBlocks(){
+  const R=XRAY_ROLES[xr.role],key=k=>xr.role+':'+k;
+  const base=R.blocks.map(([k,h])=>({k,h})).concat((xr.add[xr.role]||[]).map(k=>({k,h:2,added:true})));
+  const on=LEVK.filter(k=>xr.lev[k]).map(k=>LEVK.indexOf(k));
+  const bl=base.map((b,i)=>{const t=b.k.startsWith('p:')?null:taskOf(b.k),h=xr.adj[key(b.k)]??b.h;
+    const mix=t?on.reduce((a,j)=>a+t.mix[j],0):0;
+    return {k:b.k,i,added:b.added,t,n:t?t.n:b.k.slice(2),h,m:!!t,back:t?half(h*t.share/100*mix/100):0,full:t?h*t.share/100:0}});
+  const used=bl.reduce((a,b)=>a+b.h,0);
+  bl.push({k:'else',i:bl.length,n:'Everything else',h:Math.max(0,40-used),m:false,back:0,full:0});
+  return {bl,used,on};
+}
+const XSH=['#1f5560','#2a6773','#1a4a54','#317684','#235d68','#2c6c79','#19434c','#36808e'];
+let xPrev=null,xNext=null;
+function xrGrid(bl,mode){
+  let seq=[];const push=(n,k,b)=>{for(let i=0;i<n;i++)seq.push({k,b})};
+  const back=bl.reduce((a,b)=>a+b.back,0);
+  if(mode==='fix'){bl.forEach(b=>push(Math.round((b.h-b.back)*2),b.m?'m':'h',b));push(Math.round(back*2),'f',null)}
+  else bl.forEach(b=>push(Math.round(b.h*2),b.m?'m':'h',b));
+  seq=seq.slice(0,80);while(seq.length<80)seq.push({k:'h',b:bl[bl.length-1]});
+  const cells=seq.map(x=>({k:mode==='plain'?'s':x.k,bg:mode==='plain'?XSH[x.b?x.b.i%XSH.length:0]:'',t:x.k==='f'&&mode==='fix'?'Back to you':x.b?x.b.n:''}));
+  xNext=cells;const prev=xPrev&&xPrev.length===80?xPrev:cells;
+  const fri=mode==='fix'&&cells.slice(64).some(c=>c.k==='f');
+  return `<div class="xwrap"><div class="xtimes" aria-hidden="true"><span>9 am</span><span>11</span><span>1 pm</span><span>3</span><span>5 pm</span></div>
+<div class="xgrid" role="img" aria-label="${esc(mode==='plain'?'A typical week in half-hour blocks':`Week grid: ${hfmt(bl.filter(b=>b.m).reduce((a,b)=>a+b.h,0))} of 40 hours moving information between apps${mode==='fix'?`, ${hfmt(back)} hours back`:''}`)}">${['Mon','Tue','Wed','Thu','Fri'].map((d,j)=>`<div class="xday"><span class="xdl${j===4&&fri?' on':''}">${d}</span>${prev.slice(j*16,j*16+16).map((c,i)=>`<span class="xc x-${c.k}" style="--d:${(j*16+i)*9}ms${c.bg?';background:'+c.bg:''}" title="${esc(c.t)}"></span>`).join('')}</div>`).join('')}</div>
+${xr.step==='xray'?'<div class="xscan" aria-hidden="true"></div>':''}</div>
+<div class="row xleg">${mode==='plain'?'<span><i style="background:#1f5560"></i>A block of work (hover for its name)</span>':`<span><i class="x-m"></i>${mode==='fix'?'Still manual':'Moving information between apps'}</span><span><i class="x-h"></i>People work</span>${mode==='fix'?'<span><i class="x-f"></i>Back to you</span>':''}`}</div>`;
+}
+// After a render, move the grid from its last colours to the new ones, so the week visibly changes.
+function xrAnimate(){
+  if(!xNext)return;const next=xNext;xNext=null;
+  const els=[...document.querySelectorAll('.xgrid .xc')];if(els.length!==80){xPrev=next;return}
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{els.forEach((el,i)=>{el.className='xc x-'+next[i].k;el.style.background=next[i].bg||'';el.title=next[i].t})}));
+  xPrev=next;
+}
 
 function findView(){
-  const plat=fsPlat(),pk=picked();
-  const pill=t=>{const on=!!fs.sel[t.id];return `<button class="tpill${on?' on':''}" data-act="fst" data-id="${esc(t.id)}" aria-pressed="${on}">${on?'✓ ':''}${esc(t.n)}</button>`};
-  const groups=TASK_GROUPS.map(([n,ids])=>`<div class="tgrp"><h2>${esc(n)}</h2><div class="tpills">${ids.map(id=>pill(taskOf(id))).join('')}</div></div>`).join('')
-    +(fs.custom.length?`<div class="tgrp"><h2>Your own</h2><div class="tpills">${fs.custom.map(pill).join('')}</div></div>`:'');
-  const qs=fs.q?`<div class="card fsq"><p class="note" style="margin:0 0 8px">Answer yes to any that sound familiar. Each yes picks a task below.</p><ul>${TASK_QS.map(([q,id])=>{const on=!!fs.sel[id];return `<li><span>${esc(q)}</span><button class="tpill${on?' on':''}" data-act="fst" data-id="${id}" aria-pressed="${on}">${on?'Yes ✓':'Yes'}</button></li>`}).join('')}</ul><p class="note" style="font-size:12px;margin:10px 0 0">Adapted from public pain points, including <a href="${HUB.home}" target="_blank" rel="noopener noreferrer">Avature’s Use Case Idea Hub</a>.</p></div>`:'';
-  const own=fs.own?`<div class="row fsown"><label for="fs-own" class="note">Your task</label><input id="fs-own" maxlength="80" placeholder="e.g. copying agency candidates into the ATS"><button class="btn ghost sm" data-act="fsadd">Add</button></div>`:`<button class="link" data-act="fsown">+ Add your own task</button>`;
-  const chosen=pk.length?`<div class="card fschosen">${pk.map(t=>`<div class="fsrow"><div class="fsn"><b>${esc(t.n)}</b><span class="note">${esc(t.apps.join(' → '))}</span></div>${stepper(t,'h','Hours a week each')}${stepper(t,'p','People')}<b class="hrs">${fmt(tMo(t),0)} h/mo</b></div>`).join('')}
-<div class="fsbar"><div><span class="note">${pk.length} task${pk.length===1?'':'s'} · rough team total</span><b class="big">${fmt(pk.reduce((a,t)=>a+tMo(t),0),0)} hours a month</b></div><button class="btn" data-act="view" data-v="help">See what can help →</button></div></div>`:'';
-  return `<div class="fshead"><p class="eyebrow">Step 1 of 2 · Your manual work</p><h1>Where is your team losing time?</h1><p class="goal">Tap the tasks where people copy, chase or re-type between applications.</p></div>
-<div class="row fsctl"><label for="fsplat" class="note">Your main platform</label><select id="fsplat">${Object.entries(PSHORT).map(([k,n])=>`<option value="${k}" ${k===plat?'selected':''}>${esc(k==='other'?'Not sure / other':n)}</option>`).join('')}</select><button class="btn ghost sm" data-act="fsq" aria-expanded="${fs.q}">${fs.q?'Hide the questions':'Not sure? Answer a few questions'}</button></div>
-${qs}<div class="tgroups">${groups}<div>${own}</div></div>${chosen}`;
+  const R=XRAY_ROLES[xr.role],st=xr.step,plat=fsPlat();
+  const STEPS=[['role','Role'],['week','Week'],['xray','X-ray'],['fix','Fix'],['why','Why']],at=STEPS.findIndex(s=>s[0]===st);
+  const steps=`<ol class="xsteps" aria-label="Steps">${STEPS.map(([k,n],i)=>i<at?`<li class="done"><button data-act="xstep" data-v="${k}" aria-label="Back to step ${i+1}: ${n}"><span>${i+1}</span>${n}</button></li>`:`<li class="${i===at?'now':''}"${i===at?' aria-current="step"':''}><span>${i+1}</span>${n}</li>`).join('')}</ol>`;
+  if(st==='role'){xPrev=null;
+    return steps+`<div class="fshead"><p class="eyebrow">Week X-ray</p><h1>Where is your team losing time?</h1><p class="goal">Pick a role. We sketch a typical week, you fix the sketch, then we X-ray it for the hours lost moving information between apps.</p></div>
+<div class="xroles">${Object.entries(XRAY_ROLES).map(([k,r])=>{const cells=[];r.blocks.forEach(([,h],i)=>{for(let x=0;x<h;x++)cells.push(XSH[i%XSH.length])});while(cells.length<40)cells.push(XSH[r.blocks.length%XSH.length]);
+      return `<button class="xrole" data-act="xrole" data-id="${k}"><b>${esc(r.n)}</b><span class="note">${esc(r.d)}</span><span class="xmini" aria-hidden="true">${cells.slice(0,40).map(c=>`<i style="background:${c}"></i>`).join('')}</span><span class="c-auto">X-ray this role →</span></button>`}).join('')}</div>`;
+  }
+  const {bl,used,on}=xrBlocks(),ppl=xr.ppl[xr.role]??R.ppl,manual=bl.filter(b=>b.m),manualH=manual.reduce((a,b)=>a+b.h,0),back=bl.reduce((a,b)=>a+b.back,0);
+  const mode=st==='week'?'plain':st==='xray'?'xray':'fix';
+  const head={week:['Step 2 · A typical week','',`One ${R.n.toLowerCase()}’s week`,'Every block is half an hour. Adjust the list until it looks like a real week for one person.'],
+    xray:['Step 3 · X-ray','',`${hfmt(manualH)} of 40 hours go to moving information between apps`,`That is ${Math.round(manualH/40*100)}% of a ${R.n.toLowerCase()}’s week spent copying, chasing and re-typing. The coral blocks are the leaks.`],
+    fix:['Step 4 · Give the time back','c-good',back>0?'Watch Friday come back':'Switch on the fixes','Each fix you switch on moves freed time to the end of the week. Green is time back for people work.'],
+    why:['Step 5 · Why it matters','c-good','Time back is only worth what you do with it','Pick what the team will do with the hours, then the tasks to fix first.']}[st];
+  let side='';
+  if(st==='week'){
+    const have=new Set(bl.map(b=>b.k)),opts=TASK_GROUPS.map(([g,ids])=>{const o=ids.filter(id=>!have.has(id));return o.length?`<optgroup label="${esc(g)}">${o.map(id=>`<option value="${id}">${esc(taskOf(id).n)}</option>`).join('')}</optgroup>`:''}).join('');
+    side=`<div class="card xedit"><h2>Is this your week?</h2><p class="note">A starting sketch, not research data. Change the hours to match one person in this role.</p>
+${bl.map(b=>`<div class="xrow"><i style="background:${XSH[b.i%XSH.length]}"></i><span class="xn"><b>${esc(b.n)}</b><span class="note">${b.m?esc(b.t.apps.join(' → ')):b.k==='else'?'Fills the rest of the 40 hours':'Work only people should do'}</span></span>${b.k==='else'?`<b class="xh">${hfmt(b.h)} h</b>`:`<button data-act="xadj" data-id="${esc(b.k)}" data-d="-1" aria-label="Fewer hours: ${esc(b.n)}">−</button><b class="xh">${hfmt(b.h)} h</b><button data-act="xadj" data-id="${esc(b.k)}" data-d="1" aria-label="More hours: ${esc(b.n)}">+</button>${b.added?`<button data-act="xdel" data-id="${esc(b.k)}" aria-label="Remove ${esc(b.n)}">×</button>`:''}`}</div>`).join('')}
+${used>40?`<p class="c-warn" style="font-weight:700;margin:8px 0 0">That adds up to ${hfmt(used)} hours: more than a 40-hour week.</p>`:''}
+${opts?`<div class="xaddrow"><label for="xadd" class="note">Something missing?</label><select id="xadd"><option value="">Add a task…</option>${opts}</select></div>`:''}</div>
+<div class="card xppl"><span>People in this role</span><span class="stepper"><span><button data-act="xppl" data-d="-1" aria-label="Fewer people">−</button><b>${ppl}</b><button data-act="xppl" data-d="1" aria-label="More people">+</button></span></span></div>
+<button class="btn xbig aq" data-act="xstep" data-v="xray">X-ray this week</button><button class="link" data-act="xstep" data-v="role">← Pick another role</button>`;
+  }else if(st==='xray'){
+    side=`<div class="card"><h2 class="xh2">Where it leaks</h2><ol class="xleaks">${manual.slice().sort((a,b)=>b.h-a.h).map(b=>`<li><div class="xlt"><b>${esc(b.n)}</b><b class="c-auto" style="white-space:nowrap">${hfmt(b.h)} h</b></div><div class="xchain">${b.t.apps.map((a,i)=>`<span>${esc(a)}</span>${i<b.t.apps.length-1?'<em aria-hidden="true">→</em>':''}`).join('')}</div><span class="note">${b.t.apps.length-1} hand-offs between apps</span></li>`).join('')}</ol></div>
+<button class="btn xbig" data-act="xstep" data-v="fix">Give the time back →</button><button class="link" data-act="xstep" data-v="week">← Change the week</button>`;
+  }else if(st==='fix'){
+    const teamMo=back*ppl*4.33,fte=Math.round(teamMo/160*10)/10;
+    const phrase=back>=8?'A whole day, every week.':back>=4?'Friday afternoon, every week.':back>=2?'Two hours of real work, every week.':back>0?'A start. Switch on more fixes.':'Switch on a fix to see the week change.';
+    const verbs=['an','gen','act'].map(v=>[AI_VERB[v],manual.filter(b=>b.t.v===v).map(b=>b.n[0].toLowerCase()+b.n.slice(1))]).filter(x=>x[1].length);
+    const D=['Connect the apps so records move on their own.','Rules send the invite, reminder or next step every time.','Reads, writes or acts where rules can’t.',`Turn on what you may already pay for, such as ${manual.slice(0,2).map(b=>platFeature(b.t,plat)).join('; ')}. Confirm with your vendor.`];
+    side=`<div class="card xback"><span class="eyebrow c-ai" style="color:var(--good)">Back to each person</span><b class="xbn">${hfmt(back)} h</b><b>${phrase}</b><span class="xteam">× ${ppl} people ≈ ${fmt(Math.round(teamMo),0)} team hours a month, about ${fte} full-time ${fte===1?'person':'people'}’s worth of time.</span><span class="note">Estimate: your hours × a starting share per task. The pilot measures the real number.</span></div>
+${LEVK.map((k,j)=>{const onK=!!xr.lev[k],gain=manual.reduce((a,b)=>a+b.h*b.t.share/100*b.t.mix[j]/100,0);
+      return `<button class="xlev ${k}${onK?' on':''}" data-act="xlev" data-k="${k}" aria-pressed="${onK}"><span class="xlt"><b>${esc(j===3?'Already in '+platWord(plat):FIX[j].n)}</b><span>+${hfmt(gain)} h<i class="sw" aria-hidden="true"></i></span></span><span class="xld">${esc(D[j])}</span>${j===2&&verbs.length?`<span class="xverbs">${verbs.map(([v,ts])=>`<span><b>${v}</b> ${esc(ts.join(', '))}</span>`).join('')}</span>`:''}</button>`}).join('')}
+<div class="row" style="gap:10px"><label for="xplat" class="note">Your platform</label><select id="xplat">${Object.entries(PSHORT).map(([k,n])=>`<option value="${k}" ${k===plat?'selected':''}>${esc(k==='other'?'Not sure / other':n)}</option>`).join('')}</select></div>
+<button class="btn xbig gr" data-act="xstep" data-v="why" ${on.length?'':'disabled'}>${on.length?'What will you do with it? →':'Switch on at least one fix'}</button><button class="link" data-act="xstep" data-v="xray">← Back to the X-ray</button>`;
+  }else{
+    const ranked=manual.slice().sort((a,b)=>b.full-a.full),chosen=(xr.picks||ranked.slice(0,3).map(b=>b.k)).filter(k=>ranked.some(b=>b.k===k));
+    const why={calls:`About ${Math.round(back*2)} extra 30-minute candidate calls a week, per person.`,speed:`${hfmt(back)} more hours a week to close offers the same day approvals land.`,managers:`A standing ${hfmt(Math.min(back,3))}-hour weekly block for manager check-ins.`,quality:'Time for structured interviews and proper reference checks.',load:`${hfmt(back)} fewer hours of after-hours catch-up, each week.`};
+    const free=PILOT_MAX-activeCount(ucs);
+    side=`<div class="card"><h2 class="xh2">What will they do with ${hfmt(back)} h a week?</h2><div class="xopts">${XR_WHY.map(([k,n])=>`<button class="xopt${xr.why===k?' on':''}" data-act="xwhy" data-v="${k}" aria-pressed="${xr.why===k}"><b>${esc(n)}</b>${xr.why===k?`<span class="c-good">${esc(why[k])}</span>`:''}</button>`).join('')}</div></div>
+<div class="card"><h2 class="xh2">Fix these first</h2><p class="note" style="margin:0 0 8px">Up to five run at once. The biggest leaks are picked for you.${free<PILOT_MAX?` ${free} of ${PILOT_MAX} pilot slots are free; the rest wait in the parking lot.`:''}</p><div class="xopts">${ranked.map(b=>{const p=chosen.includes(b.k),run=runFor(b.t);
+      return `<button class="xopt row2${p?' on':''}" data-act="xpick" data-id="${esc(b.k)}" aria-pressed="${p}" ${run||(!p&&chosen.length>=5)?'disabled':''}><b>${p?'✓':'+'} ${esc(b.n)}</b><span class="c-good">${run?'already in your pilot':'≈ '+hfmt(b.back)+' h back'}</span></button>`}).join('')}</div></div>
+<button class="btn xbig" data-act="xstart" ${xr.why&&chosen.some(k=>!runFor(taskOf(k)))?'':'disabled'}>Start the pilot →</button><button class="link" data-act="xstep" data-v="fix">← Back to the fixes</button>`;
+  }
+  return steps+`<div class="xlay"><div class="xmain"><p class="eyebrow ${head[1]}">${head[0]}</p><h1 class="xh1">${esc(head[2])}</h1><p class="goal">${esc(head[3])}</p>${xrGrid(bl,mode)}</div><div class="xside">${side}</div></div>`;
 }
 
-function helpView(){
-  const plat=fsPlat(),pk=picked();
-  const head=`<button class="link" data-act="view" data-v="find">← Change tasks</button><div class="fshead"><p class="eyebrow">Step 2 of 2 · Biggest first</p><h1>What can help</h1><p class="goal"><b class="c-int">Integration</b> connects apps. <b class="c-auto">Automation</b> runs fixed rules. <b class="c-ai">AI</b> analyzes, generates or acts. Open a task to see the mix, then add up to ${PILOT_MAX} to your pilot plan.</p></div>`;
-  if(!pk.length)return head+`<p>Pick at least one task first. <button class="link" data-act="view" data-v="find">Back to the tasks</button></p>`;
-  const full=fs.plan.length>=PILOT_MAX;
-  const rows=pk.map((t,i)=>{
-    const open=fs.open===t.id,li=t.mix.indexOf(Math.max(...t.mix)),inPlan=fs.plan.includes(t.id),run=runFor(t);
-    const hd=`<button class="rkh" data-act="fsopen" data-id="${esc(t.id)}" aria-expanded="${open}"><span class="rkn${i?'':' first'}">${i+1}</span><span class="rkt">${esc(t.n)}</span><span class="tag ${FIXC[li]}">Main lever: ${esc(fixName(t.v,li,plat))}</span><b class="hrs">${fmt(tMo(t),0)} h/mo</b><span class="chev">${open?'Close ▴':'Open ▾'}</span></button>`;
-    if(!open)return `<li class="rk${inPlan||run?' inplan':''}">${hd}</li>`;
-    const flow=t.apps.map((a,j)=>`<span class="app">${esc(a)}</span>${j<t.apps.length-1?`<span class="hop">${esc(t.hops[j]||'hand off')} →</span>`:''}`).join('');
-    const lanes=[0,1,2,3].map(j=>{const on=!(fs.off[t.id]||{})[j];return `<button class="laneb ${FIXC[j]}${on?' on':''}" data-act="fslane" data-id="${esc(t.id)}" data-j="${j}" aria-pressed="${on}"><span class="lt"><b>${esc(fixName(t.v,j,plat))}</b><span>${on?'✓ In':'Skip'}</span></span><span class="la">${esc(j<3?t.L[j]:platFeature(t,plat))}</span><span class="note">${j===2?esc(AI_VERB_D[t.v])+' · ':''}${j===3?'Closest public match · confirm with your vendor · ':''}about ${t.mix[j]}% of the fix</span></button>`}).join('');
-    const exs=taskExamples(t,plat),exOpen=!!fs.ex[t.id];
-    const exHtml=!exOpen?'':exs.length?`<ul class="exl">${exs.slice(0,5).map(it=>`<li><b>${esc(it.who)}</b> · ${esc(it.proof)}<span class="note">${esc(SRC_KIND[srcKind(it)])} · ${esc(PSHORT[it.plat])} · <a href="${esc(it.src)}" target="_blank" rel="noopener noreferrer">Source</a></span></li>`).join('')}</ul>${exs.length>5?`<p class="note" style="margin:6px 0 0">${exs.length-5} more in the <button class="link" data-act="view" data-v="lab">Idea Lab</button>.</p>`:''}`:'<p class="note" style="margin:6px 0 0">No published example found yet. Your pilot could be the first.</p>';
-    const addLbl=run?'Already in your pilot':inPlan?'In your pilot plan ✓ · remove':full?`Pilot plan is full (${PILOT_MAX})`:'Add to pilot plan';
-    return `<li class="rk open${inPlan||run?' inplan':''}">${hd}<div class="rkb">
-<div class="fsflow" aria-label="Where the work bounces">${flow}</div>
-<div class="lanes">${lanes}</div>
-<div class="row fsest"><span class="pill mid">Estimate</span><b>≈ ${fmt(taskBack(tv(t,'h'),tv(t,'p'),tv(t,'share')),0)} hours a month back</b><span class="note">if</span>${stepper(t,'share','Share of the time that goes','%')}<span class="note">Your pilot measures the real number.</span></div>
-<div><button class="link" data-act="fsex" data-id="${esc(t.id)}" aria-expanded="${exOpen}">${exOpen?'Hide':'Show'} published examples (${exs.length})</button>${exHtml}</div>
-<div><button class="btn ${inPlan?'':'ghost'}" data-act="fsplan" data-id="${esc(t.id)}" ${run||(!inPlan&&full)?'disabled':''}>${addLbl}</button></div></div></li>`;
-  }).join('');
-  const live=ucs.filter(u=>u.pilot&&u.pilot.st!=='done');
-  const tray=fs.plan.length?`<div class="fstray"><div><b>Pilot plan: ${fs.plan.length} of ${PILOT_MAX} use cases</b> <span class="note">· 3 to 5 works best</span><div class="row" style="margin-top:8px;gap:6px">${fs.plan.map(id=>`<span class="chip">${esc(taskOf(id)?.n||id)}</span>`).join('')}</div></div><button class="btn" data-act="view" data-v="plan">Plan the pilot →</button></div>`
-    :live.length?`<div class="fstray run"><div><b>Pilot running: ${activeCount(ucs)} of ${PILOT_MAX} active</b><span class="note" style="display:block">New use cases take an open slot, or wait in the parking lot when all five are busy.</span></div><button class="btn ghost" data-act="view" data-v="pilot">Open the pilot board →</button></div>`:'';
-  return head+`<ol class="rks">${rows}</ol>${tray}`;
-}
-
-function planView(){
-  const plat=fsPlat(),ts=fs.plan.map(taskOf).filter(Boolean);
-  const head=`<button class="link" data-act="view" data-v="help">← Back to what can help</button><div class="fshead"><p class="eyebrow">Prove it · Pilot plan</p><h1>${ts.length?`Your pilot: ${ts.length} use case${ts.length===1?'':'s'}`:'Your pilot plan'}</h1></div>`;
-  if(!ts.length)return head+`<p class="goal">Add 1 to ${PILOT_MAX} use cases in <button class="link" data-act="view" data-v="help">What can help</button> first.</p>`;
-  let free=PILOT_MAX-activeCount(ucs);
-  const rows=ts.map(t=>{const h=tv(t,'h'),p=tv(t,'p'),sh=tv(t,'share'),base=h*p,slot=free-->0;return `<tr><th scope="row">${esc(t.n)}</th><td><div class="row" style="gap:6px">${fixesOn(t).map(j=>`<span class="tag ${FIXC[j]}">${esc(fixName(t.v,j,plat))}</span>`).join('')}</div></td><td><b>${fmt(base)} h → ${fmt(Math.round(base*(1-sh/100)*10)/10)} h</b></td><td>${esc(t.kpi2)}</td><td>${slot?'Active slot':'<span class="c-warn">Parking lot</span> until a slot opens'}</td></tr>`}).join('');
-  const back=ts.reduce((a,t)=>a+taskBack(tv(t,'h'),tv(t,'p'),tv(t,'share')),0);
-  return head+`<p class="goal">Each use case keeps its own baseline and result, so you can see which fix saved the time.${ts.length<3?' Three to five give a fuller picture; you can still start with fewer.':''}</p>
-<div class="card scroll"><table class="stack"><thead><tr><th>Use case</th><th>Fixes in this pilot</th><th>Team hours a week, today → target</th><th>Also watch</th><th>Where it goes</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th scope="row">Total</th><td></td><td><b>≈ ${fmt(back,0)} h a month back</b></td><td class="note">Estimate until measured</td><td></td></tr></tfoot></table></div>
-<div class="card"><p style="margin:0 0 6px">Rules, locked when each use case logs its first weekly result: at least ${RULES_D.minWeeks} weeks · ${RULES_D.adopt}% of the team using it · fairness check before go-live.</p><p class="note" style="margin:0 0 14px">Starting hours are your team’s estimate. Replace them with measured data in Baseline.</p><button class="btn" data-act="fsstart">Start these in the pilot</button></div>`;
-}
-
-function fromTask(t,plat){
+function fromTask(t,plat,o){
   const tp=T.find(x=>x.id===t.tpl)||T.find(x=>x.id==='task');
-  const u=fromTpl(tp,plat),h=tv(t,'h'),p=tv(t,'p'),sh=tv(t,'share'),base=h*p,fixes=fixesOn(t);
+  const u=fromTpl(tp,plat),h=o.h,p=o.p,sh=t.share,base=h*p,fixes=o.fixes;
   u.name=t.n;u.task=t.id;u.users=p;
   u.kpi={n:'Team hours a week on this task',u:'hours',dir:'down',base,target:Math.round(base*(1-sh/100)*10)/10,thr:Math.max(10,Math.round(sh/2))};
-  u.problem=`Today about ${fmt(base)} team hours a week (${h} each × ${p} people) go into this task, moving between ${t.apps.join(' → ')}. Hand-offs: ${t.hops.join(', ')}. Also watch: ${t.kpi2}. Starting numbers are the team’s own estimate from Find savings; replace them with measured data in Baseline.`;
+  u.problem=`Today about ${fmt(base)} team hours a week (${h} each × ${p} people) go into this task, moving between ${t.apps.join(' → ')}. Hand-offs: ${t.hops.join(', ')}.${o.why?` Why it matters: ${o.why.toLowerCase()}.`:''} Also watch: ${t.kpi2}. Starting numbers are the team’s own estimate from the Week X-ray; replace them with measured data in Baseline.`;
   u.roi.users=p;u.roi.h=Math.round(h*sh/100*10)/10;
   const lens=['int','auto','ai'],items=fixes.filter(j=>j<3).map(j=>[lens[j],t.L[j],'',j===1?'S':'M',j===2?2:1]);
   if(fixes.includes(3))items.push(['auto','Turn on what you already have: '+platFeature(t,plat),'','S',1]);
@@ -819,13 +852,17 @@ function pilotJoin(u,fixes,v){
   u.pilot={st:active?'active':'parked',fixes:fixes||[0,1,2],v:v||'an',reason:active?'':'Waiting for a slot',dec:'',from:0,restarts:0,at:Date.now(),log:[]};
   plog(u,active?'Joined the pilot in an open slot.':'Joined the parking lot: all five slots were busy.');
 }
-function fsStart(){
+function xrStart(){
   if(mode==='cloud'&&!canEdit()){toast('Viewers cannot start pilots.');return}
-  const plat=fsPlat(),ts=fs.plan.map(taskOf).filter(Boolean);if(!ts.length)return;
-  for(const t of ts){if(runFor(t))continue;const u=fromTask(t,plat);pilotJoin(u,fixesOn(t),t.v);u.version=0;ucs.push(u);
+  const plat=fsPlat(),{bl,on}=xrBlocks(),R=XRAY_ROLES[xr.role],ppl=xr.ppl[xr.role]??R.ppl;
+  const ranked=bl.filter(b=>b.m).sort((a,b)=>b.full-a.full),chosen=xr.picks||ranked.slice(0,3).map(b=>b.k);
+  const why=(XR_WHY.find(w=>w[0]===xr.why)||[])[1];let n=0;
+  for(const b of ranked.filter(b=>chosen.includes(b.k))){if(runFor(b.t))continue;
+    const u=fromTask(b.t,plat,{h:b.h,p:ppl,fixes:on,why});pilotJoin(u,on,b.t.v);u.version=0;ucs.push(u);n++;
     if(mode==='cloud'){clearTimeout(saving[u.id]);saving[u.id]=1;push(u)}}
+  if(!n)return;
   if(mode==='local')LS.set('proves:ucs',ucs);
-  cur=ucs[ucs.length-1]?.id||cur;fs.plan=[];fsSave();view='pilot';render();scrollTo({top:0});burst('Pilot started');
+  cur=ucs[ucs.length-1]?.id||cur;xr.step='role';xr.picks=null;xrSave();view='pilot';render();scrollTo({top:0});burst('Pilot started');
 }
 
 function pilotView(){
@@ -874,7 +911,7 @@ function render(){
   if(WS_VIEWS.includes(view)&&!u)view='find';
   document.body.dataset.view=view;document.body.dataset.mode=mode;
   orgBox();acctBox();orbits();
-  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(b.dataset.v==='find'&&view==='help')||(b.dataset.v==='pilot'&&(view==='plan'||WS_VIEWS.includes(view)))));
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===view||(b.dataset.v==='pilot'&&WS_VIEWS.includes(view))));
   const m=$('#main');
   if(view==='signin'){m.innerHTML=signinView();return}
   if(view==='legal'){m.innerHTML=legalView();return}
@@ -884,9 +921,7 @@ function render(){
   if(view==='usage'){usageView(m);return}
   if(view==='feedback'){feedbackView(m);return}
   if(view==='portfolio'){m.innerHTML=pilotSummary()+portfolio();return}
-  if(view==='find'){m.innerHTML=findView();return}
-  if(view==='help'){m.innerHTML=helpView();return}
-  if(view==='plan'){m.innerHTML=planView();return}
+  if(view==='find'){m.innerHTML=findView();xrAnimate();return}
   if(view==='pilot'){m.innerHTML=pilotView();return}
   if(view==='start'){m.innerHTML=startView();return}
   if(view==='lab'){m.innerHTML=(lab.suggest?suggestForm():'')+reviewList()+labView()+`<p class="note" style="margin-top:18px">${NOTICE_IDEAS} <a href="#" data-act="view" data-v="legal">Disclosures</a></p>`;loadComm();return}
@@ -952,6 +987,7 @@ document.addEventListener('click',async e=>{
   else if(a==='roiok'&&u){u.roiOk=1;u.roiAt=Date.now();fresh();burst('Estimate confirmed')}
   else if(a==='editvalue'){if(b.dataset.id&&b.dataset.id!==cur)cur=b.dataset.id;view='v';render();const c=document.getElementById('valuemodel');if(c){c.scrollIntoView({behavior:'smooth',block:'start'});const f=c.querySelector('label:has(.dflt) input')||c.querySelector('input');setTimeout(()=>f?.focus({preventScroll:true}),400);c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1600)}}
   else if(a==='gtab'){const n=+b.dataset.i;if(n>=0&&n<GUIDE.length){guideTab=n;guideSeen.add(n);render();const t=document.getElementById('gt-'+GUIDE[n].k);t?.focus({preventScroll:true});t?.scrollIntoView({block:'nearest',inline:'center'})}}
+  else if(a==='gall'){guideAll=!guideAll;if(!guideList().includes(guideTab))guideTab=0;render();keepFocus('[data-act=gall]')}
   else if(a==='guide'){const n=GUIDE.findIndex(x=>x.k===b.dataset.k);guideTab=n<0?0:n;guideSeen.add(guideTab);view='guide';render();scrollTo({top:0})}
   else if(a==='next'){const i=ST.findIndex(s=>s.k===view);view=i<5?ST[i+1].k:'scorecard';render();toPanel()}
   else if(a==='prev'){const i=ST.findIndex(s=>s.k===view);view=ST[Math.max(0,i-1)].k;render();toPanel()}
@@ -969,16 +1005,15 @@ document.addEventListener('click',async e=>{
   else if(a==='copyhyp'||a==='copymd'){const txt=a==='copymd'?md(u):(document.querySelector('.hyp')?.textContent||'');try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch(err){b.textContent='Select the text to copy'}}
   else if(a==='dl'&&u){const url=URL.createObjectURL(new Blob([md(u)],{type:'text/markdown'}));const x=document.createElement('a');x.href=url;x.download=(u.name.replace(/[^\w\- ]+/g,'').trim()||'scorecard')+'.md';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
   /* Find savings and the pilot board */
-  else if(a==='fst'){const id=b.dataset.id;fs.sel[id]=!fs.sel[id];if(!fs.sel[id])fs.plan=fs.plan.filter(x=>x!==id);fsSave();render();keepFocus(`[data-act=fst][data-id="${id}"]`)}
-  else if(a==='fsq'){fs.q=!fs.q;render();keepFocus('[data-act=fsq]')}
-  else if(a==='fsown'){fs.own=true;render();$('#fs-own')?.focus()}
-  else if(a==='fsadd'){const n=($('#fs-own')?.value||'').trim();if(n.length<3){toast('Describe the task in a few words.');return}const id='c'+Date.now().toString(36);fs.custom.push({id,n:n.slice(0,80),apps:['Email','Spreadsheet','ATS'],hops:['copy','re-type'],h:2,p:2,share:40,mix:[35,35,15,15],L:['Connect the apps involved so records move on their own.','Add rules: when a status changes, send the next message or create the next task.','Use AI only for the reading, sorting or writing step that still needs judgement.'],v:'an',tpl:'task',kpi2:'Error or rework rate',fo:{}});fs.sel[id]=true;fs.own=false;fsSave();render()}
-  else if(a==='fsn'){const t=taskOf(b.dataset.id),k=b.dataset.k,d=+b.dataset.d;if(!t)return;const L={h:[1,40,1],p:[1,500,1],share:[5,90,5]}[k];fs[k][t.id]=Math.max(L[0],Math.min(L[1],tv(t,k)+d*L[2]));fsSave();render();keepFocus(`[data-act=fsn][data-id="${t.id}"][data-k=${k}][data-d="${b.dataset.d}"]`)}
-  else if(a==='fsopen'){const id=b.dataset.id;fs.open=fs.open===id?null:id;render();keepFocus(`[data-act=fsopen][data-id="${id}"]`)}
-  else if(a==='fslane'){const id=b.dataset.id,j=+b.dataset.j,o=fs.off[id]=fs.off[id]||{};if(!o[j]&&[0,1,2,3].filter(x=>!o[x]).length===1){toast('Keep at least one fix.');return}o[j]=!o[j];fsSave();render();keepFocus(`[data-act=fslane][data-id="${id}"][data-j="${j}"]`)}
-  else if(a==='fsex'){const id=b.dataset.id;fs.ex[id]=!fs.ex[id];render();keepFocus(`[data-act=fsex][data-id="${id}"]`)}
-  else if(a==='fsplan'){const id=b.dataset.id;if(fs.plan.includes(id))fs.plan=fs.plan.filter(x=>x!==id);else if(fs.plan.length<PILOT_MAX)fs.plan.push(id);fsSave();render();keepFocus(`[data-act=fsplan][data-id="${id}"]`)}
-  else if(a==='fsstart'){fsStart()}
+  else if(a==='xrole'){xr.role=b.dataset.id;xr.step='week';xr.picks=null;xr.lev={int:false,auto:false,ai:false,plat:false};xrSave();render();scrollTo({top:0})}
+  else if(a==='xstep'){xr.step=b.dataset.v;xrSave();render();scrollTo({top:0})}
+  else if(a==='xadj'){const k=xr.role+':'+b.dataset.id,blk=XRAY_ROLES[xr.role].blocks.find(x=>x[0]===b.dataset.id),cur0=xr.adj[k]??(blk?blk[1]:2);xr.adj[k]=Math.max(0,Math.min(30,cur0+ +b.dataset.d));xrSave();render();keepFocus(`[data-act=xadj][data-id="${b.dataset.id}"][data-d="${b.dataset.d}"]`)}
+  else if(a==='xdel'){xr.add[xr.role]=(xr.add[xr.role]||[]).filter(x=>x!==b.dataset.id);delete xr.adj[xr.role+':'+b.dataset.id];xrSave();render()}
+  else if(a==='xppl'){const R=XRAY_ROLES[xr.role];xr.ppl[xr.role]=Math.max(1,Math.min(500,(xr.ppl[xr.role]??R.ppl)+ +b.dataset.d));xrSave();render();keepFocus(`[data-act=xppl][data-d="${b.dataset.d}"]`)}
+  else if(a==='xlev'){const k=b.dataset.k;xr.lev[k]=!xr.lev[k];xrSave();render();keepFocus(`[data-act=xlev][data-k=${k}]`)}
+  else if(a==='xwhy'){xr.why=b.dataset.v;xrSave();render();keepFocus(`[data-act=xwhy][data-v=${b.dataset.v}]`)}
+  else if(a==='xpick'){const {bl}=xrBlocks(),ranked=bl.filter(x=>x.m).sort((p,q)=>q.full-p.full),cur0=xr.picks||ranked.slice(0,3).map(x=>x.k),id=b.dataset.id;xr.picks=cur0.includes(id)?cur0.filter(x=>x!==id):cur0.length<PILOT_MAX?cur0.concat(id):cur0;xrSave();render();keepFocus(`[data-act=xpick][data-id="${id}"]`)}
+  else if(a==='xstart'){xrStart()}
   else if(/^p(fix|fixt|fixsave|park|reason|parkgo|resume|swap|drop|dec|add)$/.test(a)&&mode==='cloud'&&!canEdit()){toast('Viewers cannot change the pilot.')}
   else if(a==='pweek'){cur=b.dataset.id;view='o';render();toPanel()}
   else if(a==='pclose'){pb.panel=null;render()}
@@ -1046,7 +1081,7 @@ document.addEventListener('click',async e=>{
   else if(a==='vote'){try{await api('POST',`/feedback/${b.dataset.id}/vote`);render()}catch(err){toast(err.message)}}
   else if(a==='triage'){const id=b.dataset.id;try{await api('PATCH',`/feedback/${id}`,{status:$('#st-'+id).value,response:$('#rs-'+id).value,public:$('#pb-'+id).checked});toast('Saved.')}catch(err){toast(err.message)}}
 });
-document.addEventListener('change',async e=>{if(e.target.id==='fsplat'){LS.set('proves:plat',e.target.value);render();keepFocus('#fsplat');return}if(e.target.id==='orgsel'){org=e.target.value;comm.loaded=false;try{await loadOrg()}catch(err){toast(err.message)}}});
+document.addEventListener('change',async e=>{if(e.target.id==='xplat'){LS.set('proves:plat',e.target.value);render();keepFocus('#xplat');return}if(e.target.id==='xadd'&&e.target.value){const id=e.target.value;(xr.add[xr.role]=xr.add[xr.role]||[]).push(id);xrSave();render();keepFocus('#xadd');return}if(e.target.id==='orgsel'){org=e.target.value;comm.loaded=false;try{await loadOrg()}catch(err){toast(err.message)}}});
 
 /* ---------- boot ---------- */
 function enterLocal(){mode='local';LS.set('proves:local',1);ucs=(LS.get('proves:ucs')||[]).map(ensure);cur=ucs[0]?.id||null;view=ucs.some(x=>x.pilot)?'pilot':'find';setStatus(CFG?'Saved in this browser only.':'Demo: your work stays in this browser.');render()}
@@ -1088,5 +1123,5 @@ setInterval(poll,30000);
 document.addEventListener('visibilitychange',poll);
 boot();
 // Arrow keys move between guide tabs.
-document.addEventListener('keydown',e=>{const t=e.target;if(!t.closest?.('.gtabs [role=tab]'))return;const k={ArrowRight:1,ArrowLeft:-1,Home:'h',End:'e'}[e.key];if(k==null)return;e.preventDefault();const n=k==='h'?0:k==='e'?GUIDE.length-1:(guideTab+k+GUIDE.length)%GUIDE.length;guideTab=n;guideSeen.add(n);render();document.getElementById('gt-'+GUIDE[n].k)?.focus()});
+document.addEventListener('keydown',e=>{const t=e.target;if(!t.closest?.('.gtabs [role=tab]'))return;const k={ArrowRight:1,ArrowLeft:-1,Home:'h',End:'e'}[e.key];if(k==null)return;e.preventDefault();const L=guideList(),p=L.indexOf(guideTab),n=k==='h'?L[0]:k==='e'?L[L.length-1]:L[(p+k+L.length)%L.length];guideTab=n;guideSeen.add(n);render();document.getElementById('gt-'+GUIDE[n].k)?.focus()});
 }
